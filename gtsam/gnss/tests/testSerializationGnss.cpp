@@ -586,6 +586,40 @@ TEST(GnssMeasurementBatch, Serialization) {
 }
 
 /* ************************************************************************* */
+// An estimated lever arm key must keep its place between the shared keys and
+// the ambiguities, so that a restored batch accepts more observations.
+TEST(GnssMeasurementBatch, EstimatedArmSerialization) {
+  const Pose3 nav(Rot3::RzRyRx(0.1, 0.2, 0.3), kBase);
+  const Key arm = 9;
+  const auto check = [&](auto batch, const auto& addRow) {
+    addRow(batch);
+    for (auto restore :
+         {roundtrip<decltype(batch)>, roundtripXML<decltype(batch)>,
+          roundtripBinary<decltype(batch)>}) {
+      decltype(batch) restored;
+      restore(batch, restored);
+      EXPECT(batch.equals(restored));
+      CHECK(restored.leverArmKey().has_value());
+      EXPECT_LONGS_EQUAL(arm, *restored.leverArmKey());
+      auto extended = batch;
+      addRow(extended);
+      addRow(restored);
+      EXPECT(extended.equals(restored));
+    }
+  };
+  check(PseudorangeFactorArm(0, 1, arm, nav),
+        [](auto& f) { f.add({kSat1, 1e-4}, kPr, 0.5); });
+  check(CarrierPhaseFactorArm(0, 1, arm, nav), [](auto& f) {
+    f.add(2, {kLam, kSat1, 1e-4}, kPr, 0.5);
+    f.add(3, {kLam, kSat2, 1e-4}, kPr, 0.5);
+  });
+  check(DoubleDifferenceCarrierPhaseFactorArm(0, arm), [](auto& f) {
+    if (!f.epoch().size()) f.add(2, {kLam, kBase, kSat3, kSat1}, 11.0, 0.5);
+    f.add(3, {kLam, kBase, kSat4, kSat2}, 8.0, 0.2);
+  });
+}
+
+/* ************************************************************************* */
 // Round-trips batched PseudorangeFactor and PseudorangeFactorArm with Huber.
 TEST(PseudorangeFactor, BatchedSerialization) {
   const auto huber = noiseModel::mEstimator::Huber::Create(1.345);

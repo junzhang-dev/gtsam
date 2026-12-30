@@ -222,6 +222,14 @@ class MeasurementFactor<Model, std::tuple<States...>,
   inline static constexpr Rows rows_{};
   bool addDisabled_ = false;
 
+  /// True when a Point3 key supplies the antenna offset instead of a constant.
+  /// The key follows the other shared keys, so the receiver states and shared
+  /// scalars keep the columns they have in a factor with a fixed offset.
+  bool estimateArm_ = false;
+
+  /// Number of tangent dimensions of an estimated antenna offset.
+  static constexpr int armWidth = traits<Point3>::dimension;
+
   /// Return a completed copy for clone(), including rekeying and reweighting.
   template <class Derived>
   static NonlinearFactor::shared_ptr cloneBatch(const Derived& batch) {
@@ -290,11 +298,58 @@ class MeasurementFactor<Model, std::tuple<States...>,
   virtual Vector3 antennaState(const States&... states,
                                ReceiverJacobians* H) const = 0;
 
+  /**
+   * Evaluate the ECEF antenna state with an estimated body-frame offset.
+   * Receiver bases that call estimateArm() must override this method.
+   *
+   * @param states Receiver states, as in antennaState().
+   * @param arm Current estimate of the antenna offset in the body frame [m].
+   * @param H Optional derivatives with respect to the receiver states.
+   * @param Harm Optional derivative with respect to the offset. The caller
+   *     requests both derivatives or neither.
+   */
+  virtual Vector3 antennaStateWithArm(const States&... /*states*/,
+                                      const Point3& /*arm*/,
+                                      ReceiverJacobians* /*H*/,
+                                      Matrix3* /*Harm*/) const {
+    throw std::logic_error("This GNSS receiver has no estimated lever arm");
+  }
+
+  /// Append the key of an antenna offset. Call this during construction,
+  /// before any observation adds its own keys.
+  void estimateArm(Key leverArmKey) {
+    if (std::find(this->keys_.begin(), this->keys_.end(), leverArmKey) !=
+        this->keys_.end())
+      throw std::invalid_argument("GNSS key used for different variables");
+    this->keys_.push_back(leverArmKey);
+    estimateArm_ = true;
+  }
+
+  /// Number of keys shared by all rows, including an estimated offset.
+  size_t sharedKeyCount() const {
+    return widths.size() + (estimateArm_ ? 1 : 0);
+  }
+
+  /// Tangent dimension of the variable at an index into keys(). Keys after
+  /// the shared keys belong to individual observations and are all scalars.
+  int blockWidth(size_t keyIndex) const {
+    if (keyIndex < widths.size()) return widths[keyIndex];
+    return keyIndex < sharedKeyCount() ? armWidth : 1;
+  }
+
+  /// Evaluate the antenna once, with a fixed or an estimated offset.
+  Vector3 evaluateAntenna(const Values& values, const States&... states,
+                          ReceiverJacobians* H, Matrix3* Harm) const {
+    if (!estimateArm_) return antennaState(states..., H);
+    const Point3& arm = values.at<Point3>(this->keys_[widths.size()]);
+    return antennaStateWithArm(states..., arm, H, Harm);
+  }
+
   RowKeys rowKeyArray(size_t row) const {
     RowKeys result{};
     if constexpr (rowKeyCount != 0) {
       for (size_t j = 0; j < rowKeyCount; ++j)
-        result[j] = this->keys_[Slots::column(widths.size(), row, j)];
+        result[j] = this->keys_[Slots::column(sharedKeyCount(), row, j)];
     }
     return result;
   }
@@ -316,11 +371,11 @@ class MeasurementFactor<Model, std::tuple<States...>,
         const auto keys = this->keys_;
         static_cast<Slots&>(*this) = Slots{};
         if (keys.empty() && bindings.empty() && epoch_.empty()) return;
-        if (bindings.size() != epoch_.size() || keys.size() < widths.size())
+        if (bindings.size() != epoch_.size() || keys.size() < sharedKeyCount())
           throw std::invalid_argument("Invalid GNSS batch bindings");
-        this->keys_.resize(widths.size());
+        this->keys_.resize(sharedKeyCount());
         for (const auto& rowKeys : bindings)
-          Slots::append(this->keys_, widths.size(), rowKeys);
+          Slots::append(this->keys_, sharedKeyCount(), rowKeys);
         if (keys != this->keys_)
           throw std::invalid_argument("Invalid GNSS batch key order");
       }
@@ -330,7 +385,7 @@ class MeasurementFactor<Model, std::tuple<States...>,
   /// Serialize the current layout shared by all GNSS measurement factors.
   template <class Archive, class Derived>
   void serializeBatch(Archive& ar, Derived& factor, unsigned version,
-                      LeverArm* arm = nullptr) {
+                      LeverArm* arm = nullptr, bool* estimateArm = nullptr) {
     if (version != boost::serialization::version<Derived>::value)
       throw std::invalid_argument("Unsupported GNSS archive version");
     if constexpr (Rows::allowZeroFirst) {
@@ -340,6 +395,9 @@ class MeasurementFactor<Model, std::tuple<States...>,
     ar.template register_type<IndependentRobust>();
     ar& boost::serialization::make_nvp(
         "Base", boost::serialization::base_object<NoiseModelFactor>(factor));
+    // Restore the key layout first. Reading the observations depends on it.
+    if (estimateArm)
+      ar& boost::serialization::make_nvp("estimateArm_", *estimateArm);
     serializeObservations(ar);
     if (arm) ar& boost::serialization::make_nvp("arm_", *arm);
     ar& boost::serialization::make_nvp("ecef_T_nav_", this->ecef_T_nav_);
@@ -352,7 +410,7 @@ class MeasurementFactor<Model, std::tuple<States...>,
     Epoch<Model>::checkedSigma(sigma, allowZero);
     if constexpr (rowKeyCount != 0) {
       epoch_.reserveNext();
-      Slots::append(this->keys_, widths.size(), rowKeys);
+      Slots::append(this->keys_, sharedKeyCount(), rowKeys);
     }
     epoch_.push(std::move(model), measured, sigma, allowZero);
   }
@@ -404,7 +462,7 @@ class MeasurementFactor<Model, std::tuple<States...>,
         H->clear();
         if (!epoch_.empty()) {
           for (size_t j = 0; j < this->keys_.size(); ++j)
-            H->emplace_back(Matrix::Zero(0, j < widths.size() ? widths[j] : 1));
+            H->emplace_back(Matrix::Zero(0, blockWidth(j)));
         }
       }
       return Vector(0);
@@ -414,7 +472,8 @@ class MeasurementFactor<Model, std::tuple<States...>,
           values,
           [&](const States&... states, const SharedScalars&... sharedScalars) {
             Vector errors(epoch_.size());
-            const auto antenna = antennaState(states..., nullptr);
+            const auto antenna =
+                evaluateAntenna(values, states..., nullptr, nullptr);
             const auto shared = policy_.sharedValues(sharedScalars...).first;
             for (size_t i = 0; i < epoch_.size(); ++i)
               errors(i) = rowResidual(i, antenna, shared, nullptr, &values);
@@ -505,6 +564,7 @@ class MeasurementFactor<Model, std::tuple<States...>,
               double tol = 1e-9) const override {
     const auto* other = dynamic_cast<const MeasurementFactor*>(&expected);
     if (!other || !Base::equals(*other, tol)) return false;
+    if (estimateArm_ != other->estimateArm_) return false;
     if constexpr (!std::is_empty_v<Policy>) {
       if (!policy_.equals(other->policy_, tol)) return false;
     }
@@ -557,34 +617,33 @@ class MeasurementFactor<Model, std::tuple<States...>,
 
   VerticalBlockMatrix allocateAugmented(Eigen::Index n) const {
     if constexpr (rowKeyCount == 0) {
-      return VerticalBlockMatrix(widths, n, true);
-    } else {
-#if EIGEN_VERSION_AT_LEAST(3, 4, 0)
-      const auto blockWidths = Eigen::VectorXi::NullaryExpr(
-          this->keys_.size(), [](Eigen::Index j) {
-            return j < static_cast<Eigen::Index>(widths.size()) ? widths[j] : 1;
-          });
-#else
-      std::vector<int> blockWidths(this->keys_.size(), 1);
-      std::copy(widths.begin(), widths.end(), blockWidths.begin());
-#endif
-      VerticalBlockMatrix result(blockWidths, n, true);
-      result.matrix().setZero();
-      return result;
+      // Every column is fixed at compile time unless the offset is estimated.
+      if (!estimateArm_) return VerticalBlockMatrix(widths, n, true);
     }
+#if EIGEN_VERSION_AT_LEAST(3, 4, 0)
+    const auto blockWidths = Eigen::VectorXi::NullaryExpr(
+        this->keys_.size(), [this](Eigen::Index j) { return blockWidth(j); });
+#else
+    std::vector<int> blockWidths(this->keys_.size());
+    for (size_t j = 0; j < blockWidths.size(); ++j)
+      blockWidths[j] = blockWidth(j);
+#endif
+    VerticalBlockMatrix result(blockWidths, n, true);
+    result.matrix().setZero();
+    return result;
   }
 
-  static size_t columnOffset(size_t keyIndex) {
-    return keyIndex < widths.size()
-               ? columnOffsets[keyIndex]
-               : columnOffsets.back() + keyIndex - widths.size();
+  size_t columnOffset(size_t keyIndex) const {
+    if (keyIndex <= widths.size()) return columnOffsets[keyIndex];
+    // An estimated offset is the only shared block missing from columnOffsets.
+    const size_t arm = estimateArm_ ? armWidth : 0;
+    return columnOffsets.back() + arm + keyIndex - sharedKeyCount();
   }
 
   template <class RowMatrix>
-  static void writeBlock(Matrix& matrix, Eigen::Index i, size_t j,
+  static void writeBlock(Matrix& matrix, Eigen::Index i, Eigen::Index column,
                          const RowMatrix& row) {
     constexpr int width = std::decay_t<RowMatrix>::ColsAtCompileTime;
-    const size_t column = columnOffset(j);
     if constexpr (width == 1) {
       matrix(i, column) = row(0, 0);
     } else {
@@ -602,9 +661,12 @@ class MeasurementFactor<Model, std::tuple<States...>,
         values,
         [&](const States&... states, const SharedScalars&... sharedScalars) {
           ReceiverJacobians receiver;
-          const Vector3 antenna = antennaState(states..., &receiver);
+          Matrix3 Harm;
+          const Vector3 antenna =
+              evaluateAntenna(values, states..., &receiver, &Harm);
           const auto [shared, sharedDerivatives] =
               policy_.sharedValues(sharedScalars...);
+          const bool estimateArm = estimateArm_;
           for (Eigen::Index i = 0; i < n; ++i) {
             Matrix13 gradient;
             std::array<Matrix1, rowKeyCount> derivatives;
@@ -613,7 +675,7 @@ class MeasurementFactor<Model, std::tuple<States...>,
             size_t j = 0;
             std::apply(
                 [&](const auto&... block) {
-                  (writeBlock(matrix, i, j++, gradient * block), ...);
+                  (writeBlock(matrix, i, columnOffsets[j++], gradient * block), ...);
                 },
                 receiver);
             auto coefficients = sharedDerivatives;
@@ -621,12 +683,18 @@ class MeasurementFactor<Model, std::tuple<States...>,
               policy_.sharedDerivatives(epoch_.model(i), coefficients);
             }
             for (double coefficient : coefficients) {
-              writeBlock(matrix, i, j++, Matrix1::Constant(coefficient));
+              writeBlock(matrix, i, columnOffsets[j++],
+                         Matrix1::Constant(coefficient));
+            }
+            // The chain rule for the offset matches the receiver states.
+            if (estimateArm) {
+              writeBlock(matrix, i, columnOffsets.back(),
+                         Matrix13(gradient * Harm));
             }
             if constexpr (rowKeyCount != 0) {
               for (size_t role = 0; role < rowKeyCount; ++role) {
-                writeBlock(matrix, i, Slots::column(widths.size(), i, role),
-                           derivatives[role]);
+                const size_t slot = Slots::column(sharedKeyCount(), i, role);
+                writeBlock(matrix, i, columnOffset(slot), derivatives[role]);
               }
             }
           }
@@ -652,7 +720,7 @@ class MeasurementFactor<Model, std::tuple<States...>,
     if constexpr (rowKeyCount != 0) {
       for (size_t j = 0; j < rowKeyCount; ++j)
         scalars[j] = values->at<double>(
-            this->keys_[Slots::column(widths.size(), index, j)]);
+            this->keys_[Slots::column(sharedKeyCount(), index, j)]);
     }
     return policy_.predict(epoch_.model(index), antenna, shared, scalars, H,
                            derivatives) -
@@ -794,7 +862,20 @@ class PositionMeasurementFactor
   }
 };
 
-/// Antenna position from a body pose and a fixed lever arm.
+/**
+ * Antenna position from a body pose and a fixed or estimated lever arm.
+ *
+ * Pass a LeverArm for a surveyed antenna, or the key of a Point3 to estimate
+ * the offset from the body origin to the antenna in body coordinates [m]:
+ *
+ *   antenna = t + R * leverArm
+ *
+ * The derivative with respect to the lever arm is R. While R stays constant,
+ * moving the antenna in the body has the same effect as moving the body itself,
+ * so GNSS alone cannot separate the two. Observing all three components takes
+ * rotation about at least two axes together with another source of relative
+ * motion, such as an IMU. Otherwise add a prior on the lever arm key.
+ */
 template <class Model,
           class SharedScalars = typename EpochPolicy<Model>::SharedScalars,
           class Policy = EpochPolicy<Model>, class Rows = IndependentRows>
@@ -819,6 +900,21 @@ class PoseMeasurementFactor
                         const Robust& robust, const LeverArm& arm,
                         const Policy& policy = {})
       : Base(keys, ecef_T_nav, robust, policy), arm_(arm) {}
+
+  /// Estimate the lever arm at leverArmKey, for ECEF body poses.
+  PoseMeasurementFactor(const SharedKeys& keys, const Robust& robust,
+                        Key leverArmKey, const Policy& policy = {})
+      : Base(keys, robust, policy) {
+    this->estimateArm(leverArmKey);
+  }
+
+  /// Estimate the lever arm at leverArmKey, for local navigation poses.
+  PoseMeasurementFactor(const SharedKeys& keys, const Pose3& ecef_T_nav,
+                        const Robust& robust, Key leverArmKey,
+                        const Policy& policy = {})
+      : Base(keys, ecef_T_nav, robust, policy) {
+    this->estimateArm(leverArmKey);
+  }
 
 #ifdef GTSAM_ALLOW_DEPRECATED_SINCE_V43
   using typename Base::RowKeys;
@@ -845,23 +941,45 @@ class PoseMeasurementFactor
     return this->ecef_T_nav_->transformFrom(point);
   }
 
+  Vector3 antennaStateWithArm(const Pose3& pose, const Point3& arm,
+                              ReceiverJacobians* H,
+                              Matrix3* Harm) const override {
+    Matrix36* Dpose = H ? &std::get<0>(*H) : nullptr;
+    const Point3 point = pose.transformFrom(arm, Dpose, Harm);
+    if (!this->ecef_T_nav_) return point;
+    const Matrix3 ecef_R_nav = this->ecef_T_nav_->rotation().matrix();
+    if (Dpose) *Dpose = ecef_R_nav * (*Dpose);
+    if (Harm) *Harm = ecef_R_nav * (*Harm);
+    return this->ecef_T_nav_->transformFrom(point);
+  }
+
 #if GTSAM_ENABLE_BOOST_SERIALIZATION
   template <class Archive, class Derived>
   void serializeBatch(Archive& ar, Derived& factor, unsigned version) {
-    Base::serializeBatch(ar, factor, version, &arm_);
+    Base::serializeBatch(ar, factor, version, &arm_, &this->estimateArm_);
   }
 #endif
 
  public:
-  /// Antenna configuration shared by all observations in this factor.
+  /// Fixed antenna configuration shared by all observations in this factor.
+  /// The offset is zero and unused when leverArmKey() has a value.
   const LeverArm& arm() const { return arm_; }
 
-  /// Print the measurement batch and the body-frame lever arm.
+  /// Key of the estimated lever arm, or empty when arm() supplies it.
+  std::optional<Key> leverArmKey() const {
+    if (!this->estimateArm_) return std::nullopt;
+    return this->keys_[Base::widths.size()];
+  }
+
+  /// Print the measurement batch and the lever arm or its key.
   void print(
       const std::string& s = "",
       const KeyFormatter& formatter = DefaultKeyFormatter) const override {
     Base::print(s, formatter);
-    arm_.print();
+    if (const auto key = leverArmKey())
+      std::cout << "  lever arm: " << formatter(*key) << "\n";
+    else
+      arm_.print();
   }
 
   /// Compare the lever arm as well as the measurement batch.

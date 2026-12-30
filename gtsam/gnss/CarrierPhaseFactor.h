@@ -296,6 +296,40 @@ class GTSAM_EXPORT UndifferencedCarrierPhaseFactorArm
       : Base({poseKey, receiverClockBiasKey, tropoZenithWetKey}, ecef_T_nav,
              robust, arm) {}
 
+  /**
+   * Construct a batch that estimates the antenna offset, for ECEF body poses.
+   * Use the same lever arm key at every epoch while the antenna stays mounted.
+   * See gnss::PoseMeasurementFactor for the motion this requires.
+   * @param poseKey Body pose in ECEF [m].
+   * @param receiverClockBiasKey Receiver clock bias [s].
+   * @param tropoZenithWetKey Zenith wet delay [m].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param robust Optional robust estimator.
+   */
+  UndifferencedCarrierPhaseFactorArm(
+      Key poseKey, Key receiverClockBiasKey, Key tropoZenithWetKey,
+      Key leverArmKey,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey, receiverClockBiasKey, tropoZenithWetKey}, robust,
+             leverArmKey) {}
+
+  /**
+   * Construct a batch that estimates the antenna offset, for body poses in a
+   * local navigation frame.
+   * @param poseKey Body pose in the navigation frame [m].
+   * @param receiverClockBiasKey Receiver clock bias [s].
+   * @param tropoZenithWetKey Zenith wet delay [m].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param ecef_T_nav Fixed navigation-to-ECEF transform [m].
+   * @param robust Optional robust estimator.
+   */
+  UndifferencedCarrierPhaseFactorArm(
+      Key poseKey, Key receiverClockBiasKey, Key tropoZenithWetKey,
+      Key leverArmKey, const Pose3& ecef_T_nav,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey, receiverClockBiasKey, tropoZenithWetKey}, ecef_T_nav,
+             robust, leverArmKey) {}
+
   /// During construction, append an observation and its satellite-specific
   /// keys.
   /// @throws std::logic_error on any clone, including a reweighted clone.
@@ -424,6 +458,36 @@ class GTSAM_EXPORT CarrierPhaseFactorArm
       const Pose3& ecef_T_nav,
       const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
       : Base({poseKey, receiverClockBiasKey}, ecef_T_nav, robust, arm) {}
+
+  /**
+   * Construct a batch that estimates the antenna offset, for ECEF body poses.
+   * Use the same lever arm key at every epoch while the antenna stays mounted.
+   * See gnss::PoseMeasurementFactor for the motion this requires.
+   * @param poseKey Body pose in ECEF [m].
+   * @param receiverClockBiasKey Receiver clock bias [s].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param robust Optional robust estimator.
+   */
+  CarrierPhaseFactorArm(
+      Key poseKey, Key receiverClockBiasKey, Key leverArmKey,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey, receiverClockBiasKey}, robust, leverArmKey) {}
+
+  /**
+   * Construct a batch that estimates the antenna offset, for body poses in a
+   * local navigation frame.
+   * @param poseKey Body pose in the navigation frame [m].
+   * @param receiverClockBiasKey Receiver clock bias [s].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param ecef_T_nav Fixed navigation-to-ECEF transform [m].
+   * @param robust Optional robust estimator.
+   */
+  CarrierPhaseFactorArm(
+      Key poseKey, Key receiverClockBiasKey, Key leverArmKey,
+      const Pose3& ecef_T_nav,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey, receiverClockBiasKey}, ecef_T_nav, robust, leverArmKey) {
+  }
 
   /// During construction, append an observation and its satellite-specific
   /// keys.
@@ -670,6 +734,32 @@ class GTSAM_EXPORT DoubleDifferenceCarrierPhaseFactorArm
       const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
       : Base({poseKey}, ecef_T_nav, robust, arm) {}
 
+  /**
+   * Construct a batch that estimates the antenna offset, for ECEF body poses.
+   * Use the same lever arm key at every epoch while the antenna stays mounted.
+   * See gnss::PoseMeasurementFactor for the motion this requires.
+   * @param poseKey Body pose in ECEF [m].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param robust Optional robust estimator.
+   */
+  DoubleDifferenceCarrierPhaseFactorArm(
+      Key poseKey, Key leverArmKey,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey}, robust, leverArmKey) {}
+
+  /**
+   * Construct a batch that estimates the antenna offset, for body poses in a
+   * local navigation frame.
+   * @param poseKey Body pose in the navigation frame [m].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param ecef_T_nav Fixed navigation-to-ECEF transform [m].
+   * @param robust Optional robust estimator.
+   */
+  DoubleDifferenceCarrierPhaseFactorArm(
+      Key poseKey, Key leverArmKey, const Pose3& ecef_T_nav,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey}, ecef_T_nav, robust, leverArmKey) {}
+
   /// During construction, use distinct reference and target ambiguity keys.
   /// @throws std::logic_error on any clone, including a reweighted clone.
   void add(Key ambiguityKey, const gnss::DifferencedCarrierPhase& model,
@@ -837,6 +927,36 @@ class GTSAM_EXPORT DifferentialCarrierPhaseFactorArm
       const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
       : Base({poseKey, receiverClockBiasKey}, ecef_T_nav, robust, arm) {}
 
+  /**
+   * Construct a batch that estimates the antenna offset, for ECEF body poses.
+   * Use the same lever arm key at every epoch while the antenna stays mounted.
+   * See gnss::PoseMeasurementFactor for the motion this requires.
+   * @param poseKey Body pose in ECEF [m].
+   * @param receiverClockBiasKey Receiver clock bias [s].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param robust Optional robust estimator.
+   */
+  DifferentialCarrierPhaseFactorArm(
+      Key poseKey, Key receiverClockBiasKey, Key leverArmKey,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey, receiverClockBiasKey}, robust, leverArmKey) {}
+
+  /**
+   * Construct a batch that estimates the antenna offset, for body poses in a
+   * local navigation frame.
+   * @param poseKey Body pose in the navigation frame [m].
+   * @param receiverClockBiasKey Receiver clock bias [s].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param ecef_T_nav Fixed navigation-to-ECEF transform [m].
+   * @param robust Optional robust estimator.
+   */
+  DifferentialCarrierPhaseFactorArm(
+      Key poseKey, Key receiverClockBiasKey, Key leverArmKey,
+      const Pose3& ecef_T_nav,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey, receiverClockBiasKey}, ecef_T_nav, robust, leverArmKey) {
+  }
+
   /// During construction, append an observation and its satellite-specific
   /// keys.
   /// @throws std::logic_error on any clone, including a reweighted clone.
@@ -955,6 +1075,36 @@ class GTSAM_EXPORT ReceiverDifferenceCarrierPhaseFactorArm
       const Pose3& ecef_T_nav,
       const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
       : Base({poseKey, receiverClockBiasKey}, ecef_T_nav, robust, arm) {}
+
+  /**
+   * Construct a batch that estimates the antenna offset, for ECEF body poses.
+   * Use the same lever arm key at every epoch while the antenna stays mounted.
+   * See gnss::PoseMeasurementFactor for the motion this requires.
+   * @param poseKey Body pose in ECEF [m].
+   * @param receiverClockBiasKey Receiver clock bias [s].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param robust Optional robust estimator.
+   */
+  ReceiverDifferenceCarrierPhaseFactorArm(
+      Key poseKey, Key receiverClockBiasKey, Key leverArmKey,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey, receiverClockBiasKey}, robust, leverArmKey) {}
+
+  /**
+   * Construct a batch that estimates the antenna offset, for body poses in a
+   * local navigation frame.
+   * @param poseKey Body pose in the navigation frame [m].
+   * @param receiverClockBiasKey Receiver clock bias [s].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param ecef_T_nav Fixed navigation-to-ECEF transform [m].
+   * @param robust Optional robust estimator.
+   */
+  ReceiverDifferenceCarrierPhaseFactorArm(
+      Key poseKey, Key receiverClockBiasKey, Key leverArmKey,
+      const Pose3& ecef_T_nav,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey, receiverClockBiasKey}, ecef_T_nav, robust, leverArmKey) {
+  }
 
   /// During construction, append an observation and its satellite-specific
   /// keys.
@@ -1091,6 +1241,32 @@ class GTSAM_EXPORT SatelliteDifferenceCarrierPhaseFactorArm
       const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
       : Base({poseKey}, ecef_T_nav, robust, arm) {}
 
+  /**
+   * Construct a batch that estimates the antenna offset, for ECEF body poses.
+   * Use the same lever arm key at every epoch while the antenna stays mounted.
+   * See gnss::PoseMeasurementFactor for the motion this requires.
+   * @param poseKey Body pose in ECEF [m].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param robust Optional robust estimator.
+   */
+  SatelliteDifferenceCarrierPhaseFactorArm(
+      Key poseKey, Key leverArmKey,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey}, robust, leverArmKey) {}
+
+  /**
+   * Construct a batch that estimates the antenna offset, for body poses in a
+   * local navigation frame.
+   * @param poseKey Body pose in the navigation frame [m].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param ecef_T_nav Fixed navigation-to-ECEF transform [m].
+   * @param robust Optional robust estimator.
+   */
+  SatelliteDifferenceCarrierPhaseFactorArm(
+      Key poseKey, Key leverArmKey, const Pose3& ecef_T_nav,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey}, ecef_T_nav, robust, leverArmKey) {}
+
   /// During construction, append a row with correction and ambiguity keys.
   /// @throws std::logic_error on any clone, including a reweighted clone.
   void add(Key differentialCorrectionKey, Key ambiguityKey,
@@ -1122,15 +1298,15 @@ struct traits<SatelliteDifferenceCarrierPhaseFactorArm>
 
 #if GTSAM_ENABLE_BOOST_SERIALIZATION
 BOOST_CLASS_VERSION(gtsam::UndifferencedCarrierPhaseFactor, 5)
-BOOST_CLASS_VERSION(gtsam::UndifferencedCarrierPhaseFactorArm, 6)
+BOOST_CLASS_VERSION(gtsam::UndifferencedCarrierPhaseFactorArm, 7)
 BOOST_CLASS_VERSION(gtsam::CarrierPhaseFactor, 6)
-BOOST_CLASS_VERSION(gtsam::CarrierPhaseFactorArm, 6)
+BOOST_CLASS_VERSION(gtsam::CarrierPhaseFactorArm, 7)
 BOOST_CLASS_VERSION(gtsam::DoubleDifferenceCarrierPhaseFactor, 11)
-BOOST_CLASS_VERSION(gtsam::DoubleDifferenceCarrierPhaseFactorArm, 11)
+BOOST_CLASS_VERSION(gtsam::DoubleDifferenceCarrierPhaseFactorArm, 12)
 BOOST_CLASS_VERSION(gtsam::SatelliteDifferenceCarrierPhaseFactor, 5)
-BOOST_CLASS_VERSION(gtsam::SatelliteDifferenceCarrierPhaseFactorArm, 5)
+BOOST_CLASS_VERSION(gtsam::SatelliteDifferenceCarrierPhaseFactorArm, 6)
 BOOST_CLASS_VERSION(gtsam::DifferentialCarrierPhaseFactor, 3)
-BOOST_CLASS_VERSION(gtsam::DifferentialCarrierPhaseFactorArm, 3)
+BOOST_CLASS_VERSION(gtsam::DifferentialCarrierPhaseFactorArm, 4)
 BOOST_CLASS_VERSION(gtsam::ReceiverDifferenceCarrierPhaseFactor, 3)
-BOOST_CLASS_VERSION(gtsam::ReceiverDifferenceCarrierPhaseFactorArm, 3)
+BOOST_CLASS_VERSION(gtsam::ReceiverDifferenceCarrierPhaseFactorArm, 4)
 #endif

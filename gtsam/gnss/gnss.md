@@ -58,7 +58,17 @@ Satellite positions and velocities, fixed base positions, and the nominal receiv
 An `Arm` factor uses a body pose (`Pose3`) to compute the antenna position $p = t + Rb$ in the receiver state frame.
 Construct `gnss::LeverArm(b)` in C++ or `gtsam.gnss.LeverArm(b)` in Python and MATLAB with the body-frame offset $b$ in meters.
 For a rotating body, use `LeverArm(b, omega)` with body-frame angular velocity in rad/s.
-The same arm can serve [code and phase factors](doc/UndifferencedGnssFactors.ipynb) and [Doppler observations](doc/DopplerFactors.ipynb) in different frames at an epoch. Construct a new arm whenever the angular velocity changes.
+If the offset is unknown, pass the key of a `Point3` in place of the `LeverArm` and the graph estimates it:
+
+```python
+L = gtsam.symbol('l', 0)  # one antenna offset for the whole trajectory
+factor = gtsam.DoubleDifferencePseudorangeFactorArm(pose_key, L, ecef_T_nav)
+graph.addPriorPoint3(L, measured_offset, gtsam.noiseModel.Isotropic.Sigma(3, 0.1))
+```
+
+All `Arm` factors for code and phase accept a lever arm key, whereas the Doppler factors require a known offset.
+[Antenna position](doc/GnssArchitecture.md#51-antenna-position) explains which motion makes the offset observable.
+The same fixed arm can serve [code and phase factors](doc/UndifferencedGnssFactors.ipynb) and [Doppler observations](doc/DopplerFactors.ipynb) in different frames at an epoch. Construct a new arm whenever the angular velocity changes.
 
 To migrate a local-frame call, replace `LeverArm(b, omega, ecef_T_nav)` with `LeverArm(b, omega)` and pass `ecef_T_nav` to the factor as shown above.
 Read the transform with `factor.ecefTnav()` and the antenna geometry with `factor.arm()`.
