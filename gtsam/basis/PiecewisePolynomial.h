@@ -37,6 +37,8 @@ namespace gtsam {
  * @f$p_j^{(r)}(t)=\sum_{k=r}^{Order}\frac{k!}{(k-r)!}a_{j,k}t^{k-r}@f$.
  * Values outside the declared interval range are evaluated at the nearest
  * endpoint, which lets cumulative kernels remain constant outside support.
+ * All derivatives are therefore zero there. Where a derivative jumps at a
+ * boundary, its left limit is returned.
  *
  * @tparam Order Polynomial order of every piece.
  * @tparam Pieces Number of polynomial pieces.
@@ -105,16 +107,17 @@ class PiecewisePolynomial : public KernelBase {
   /// Evaluate an analytic derivative and optionally the next derivative.
   double evaluateDerivative(size_t derivative, double t,
                             OptionalJacobian<1, 1> H = {}) const override {
-    if (derivative > order) {
+    const double begin = parameters_.intervals.front();
+    const double end = parameters_.intervals.back();
+    const bool outside = t <= begin || t > end;
+    if (derivative > order || (derivative > 0 && outside)) {
       if (H) (*H)(0, 0) = 0.0;
       return 0.0;
     }
 
-    t = std::max(parameters_.intervals.front(),
-                 std::min(t, parameters_.intervals.back()));
-
+    const double clamped = std::max(begin, std::min(t, end));
     for (size_t piece = 0; piece < pieces; ++piece) {
-      if (t <= parameters_.intervals[piece + 1]) {
+      if (clamped <= parameters_.intervals[piece + 1]) {
         double powerOfT = 1.0;
         double result = 0.0;
         for (size_t exponent = derivative; exponent <= order; ++exponent) {
@@ -124,7 +127,7 @@ class PiecewisePolynomial : public KernelBase {
           }
           result +=
               powerRule * powerOfT * parameters_.coefficients[piece][exponent];
-          powerOfT *= t;
+          powerOfT *= clamped;
         }
         if (H) (*H)(0, 0) = evaluateDerivative(derivative + 1, t);
         return result;

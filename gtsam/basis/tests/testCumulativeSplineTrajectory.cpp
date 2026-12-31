@@ -121,6 +121,29 @@ TEST(CumulativeSplineTrajectory, BasisFrameworkCompatibility) {
   }
 }
 
+// Verifies a straight line at unit speed has no higher derivatives.
+TEST(CumulativeSplineTrajectory, StraightLineDerivatives) {
+  std::vector<Double_> path;
+  for (int index = 0; index < 12; ++index) {
+    path.emplace_back(static_cast<double>(index));
+  }
+  const CumulativeSplineTrajectory<double> linear(1.0, kernels::IrwinHallCDF0,
+                                                  path);
+  const CumulativeSplineTrajectory<double> cubic(1.0, kernels::IrwinHallCDF2,
+                                                 path);
+
+  // Check inside a segment and at a knot.
+  for (const double time : {6.3, 6.0}) {
+    const auto derivative = [&](const auto& model, size_t order) {
+      return model.sampleTrajectoryDerivative(time, 0.0, -1.0, order)(0);
+    };
+    EXPECT_DOUBLES_EQUAL(1.0, derivative(linear, 1), kTolerance);
+    EXPECT_DOUBLES_EQUAL(1.0, derivative(cubic, 1), kTolerance);
+    EXPECT_DOUBLES_EQUAL(0.0, derivative(cubic, 2), kTolerance);
+    EXPECT_DOUBLES_EQUAL(0.0, derivative(cubic, 3), kTolerance);
+  }
+}
+
 }  // namespace trajectory_bounds
 /* ************************************************************************* */
 
