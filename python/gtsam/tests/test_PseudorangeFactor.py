@@ -35,6 +35,31 @@ class TestPseudorangeFactor(GtsamTestCase):
         self.assertAlmostEqual(local.error(values), ecef.error(global_values))
         self.assertTrue(local.ecefTnav().equals(nav, 1e-12))
 
+    def test_estimated_lever_arm(self):
+        """A lever arm key replaces the fixed offset without changing errors."""
+        offset = np.array([0.8, -0.35, 1.6])
+        nav = gtsam.Pose3(gtsam.Rot3.Rz(0.3), np.array([1., 2., 3.]))
+        pose = gtsam.Pose3(gtsam.Rot3.Ypr(0.4, 0.1, 0.2), np.array([3., -1., 2.]))
+        fixed = gtsam.PseudorangeFactorArm(0, 1, gtsam.gnss.LeverArm(offset), nav)
+        estimated = gtsam.PseudorangeFactorArm(0, 1, 2, nav)
+        for satellite in ([2e7, 5e6, 1e7], [-1e7, 2e7, 5e6]):
+            model = gtsam.gnss.Pseudorange(np.array(satellite), 0.)
+            fixed.add(model, 2.1e7)
+            estimated.add(model, 2.1e7)
+
+        values = gtsam.Values()
+        values.insert(0, pose)
+        values.insertDouble(1, 1e-8)
+        values.insertPoint3(2, offset)
+        self.assertEqual(list(estimated.keys()), [0, 1, 2])
+        self.assertEqual(estimated.leverArmKey(), 2)
+        self.assertIsNone(fixed.leverArmKey())
+        np.testing.assert_allclose(fixed.arm().b, offset)
+        with self.assertRaises(RuntimeError):
+            estimated.arm()
+        np.testing.assert_allclose(estimated.unwhitenedError(values),
+                                   fixed.unwhitenedError(values), atol=1e-7)
+
     def test_prediction_models(self):
         """Each prediction model constructs directly and Observation* types are removed."""
         gnss = gtsam.gnss

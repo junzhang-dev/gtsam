@@ -490,11 +490,14 @@ This evaluates the batch once and preserves the hard constraints in the resultin
 | --- | --- | --- | --- |
 | `PositionMeasurementFactor` | `Point3` | Antenna position in ECEF | $3 \times 3$ |
 | `PoseMeasurementFactor` | `Pose3` | Antenna position in ECEF | $3 \times 6$ |
+| `PoseMeasurementFactor` with a lever arm key | `Pose3` | Antenna position in ECEF | $3 \times 6$, $3 \times 3$ for the arm |
 | `VelocityMeasurementFactor` | `Vector3` | Antenna velocity in ECEF | $3 \times 3$ |
 | `PoseVelocityMeasurementFactor` | `Pose3`, `Vector3` | Antenna velocity in ECEF | $3 \times 6$, $3 \times 3$ |
 
 Only the two pose bases store a [`LeverArm`](../GnssCommon.h). Its offset $b$ points from the body origin to the antenna phase center in body coordinates, in meters.
 All `FactorArm` classes inherit `arm()` from their pose base.
+`PoseMeasurementFactor` can estimate the offset instead. Its constructors accept a `Point3` key in place of the `LeverArm`, and `leverArmKey()` returns that key. `arm()` then throws, because the factor has no fixed offset.
+The lever arm key follows the receiver and shared scalar keys and precedes the observation keys, so the other variables keep their order.
 
 **Migrating custom factors.** Replace the former `MeasurementFactor<Model, Arm, ...>` base with the receiver base that matches the physical variables.
 Pass the observation model, shared scalar tuple, prediction policy and optional row helper in that order. The receiver base supplies the state tuple.
@@ -559,6 +562,10 @@ struct LeverArm {
 
 The offset-only constructor sets `leverVelocity` to zero. Code and phase read only $b$, so both can reuse a Doppler arm.
 For a row position gradient $g=\partial r/\partial p$, the pose Jacobian block is $gD_Tp$; a double difference substitutes $g_j-g_i$ for $g$.
+
+When a key supplies $b$, the evaluator also requests $D_bp=QR$ and writes the block $gQR$ for the lever arm.
+While $R$ stays constant, moving the body origin by $-R\,\delta$ and the antenna offset by $\delta$ leaves $p$ unchanged, so the observations cannot separate the two.
+Estimating all three components takes rotation about at least two axes and another source of relative motion, such as an IMU. A road vehicle rotates mostly about the vertical axis, which leaves the height of the antenna weakly observable. Add a prior on the lever arm key from a tape measurement in that case.
 
 ### 5.2. Antenna velocity
 

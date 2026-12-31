@@ -320,6 +320,40 @@ class GTSAM_EXPORT UndifferencedPseudorangeFactorArm
       : Base({poseKey, receiverClockBiasKey, tropoZenithWetKey}, ecef_T_nav,
              robust, arm) {}
 
+  /**
+   * Construct a batch that estimates the antenna offset, for ECEF body poses.
+   * Use the same lever arm key at every epoch while the antenna stays mounted.
+   * See gnss::PoseMeasurementFactor for the motion this requires.
+   * @param poseKey Body pose in ECEF [m].
+   * @param receiverClockBiasKey Receiver clock bias [s].
+   * @param tropoZenithWetKey Zenith wet delay [m].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param robust Optional robust estimator.
+   */
+  UndifferencedPseudorangeFactorArm(
+      Key poseKey, Key receiverClockBiasKey, Key tropoZenithWetKey,
+      Key leverArmKey,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey, receiverClockBiasKey, tropoZenithWetKey}, robust,
+             leverArmKey) {}
+
+  /**
+   * Construct a batch that estimates the antenna offset, for body poses in a
+   * local navigation frame.
+   * @param poseKey Body pose in the navigation frame [m].
+   * @param receiverClockBiasKey Receiver clock bias [s].
+   * @param tropoZenithWetKey Zenith wet delay [m].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param ecef_T_nav Fixed navigation-to-ECEF transform [m].
+   * @param robust Optional robust estimator.
+   */
+  UndifferencedPseudorangeFactorArm(
+      Key poseKey, Key receiverClockBiasKey, Key tropoZenithWetKey,
+      Key leverArmKey, const Pose3& ecef_T_nav,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey, receiverClockBiasKey, tropoZenithWetKey}, ecef_T_nav,
+             robust, leverArmKey) {}
+
   /// During construction, append an observation and its satellite-specific
   /// keys.
   /// @throws std::logic_error on any clone, including a reweighted clone.
@@ -369,7 +403,7 @@ class GTSAM_EXPORT UndifferencedPseudorangeFactorArm
 
 #ifdef GTSAM_ALLOW_DEPRECATED_SINCE_V43
   /// @deprecated Use arm().b.
-  const Point3& leverArm() const { return arm_.b; }
+  const Point3& leverArm() const { return arm().b; }
   /// @deprecated Inspect epoch() instead.
   inline double tropoMapping() const {
     return this->epoch_.model(0).tropoMapping;
@@ -450,6 +484,36 @@ class GTSAM_EXPORT PseudorangeFactorArm
       const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
       : Base({poseKey, receiverClockBiasKey}, ecef_T_nav, robust, arm) {}
 
+  /**
+   * Construct a batch that estimates the antenna offset, for ECEF body poses.
+   * Use the same lever arm key at every epoch while the antenna stays mounted.
+   * See gnss::PoseMeasurementFactor for the motion this requires.
+   * @param poseKey Body pose in ECEF [m].
+   * @param receiverClockBiasKey Receiver clock bias [s].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param robust Optional robust estimator.
+   */
+  PseudorangeFactorArm(
+      Key poseKey, Key receiverClockBiasKey, Key leverArmKey,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey, receiverClockBiasKey}, robust, leverArmKey) {}
+
+  /**
+   * Construct a batch that estimates the antenna offset, for body poses in a
+   * local navigation frame.
+   * @param poseKey Body pose in the navigation frame [m].
+   * @param receiverClockBiasKey Receiver clock bias [s].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param ecef_T_nav Fixed navigation-to-ECEF transform [m].
+   * @param robust Optional robust estimator.
+   */
+  PseudorangeFactorArm(
+      Key poseKey, Key receiverClockBiasKey, Key leverArmKey,
+      const Pose3& ecef_T_nav,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey, receiverClockBiasKey}, ecef_T_nav, robust, leverArmKey) {
+  }
+
 #ifdef GTSAM_ALLOW_DEPRECATED_SINCE_V43
   /// @deprecated Use the batched constructor and add().
   PseudorangeFactorArm(
@@ -479,7 +543,7 @@ class GTSAM_EXPORT PseudorangeFactorArm
 
 #ifdef GTSAM_ALLOW_DEPRECATED_SINCE_V43
   /// @deprecated Use arm().b.
-  const Point3& leverArm() const { return arm_.b; }
+  const Point3& leverArm() const { return arm().b; }
 #endif
 
  private:
@@ -657,6 +721,32 @@ class GTSAM_EXPORT DoubleDifferencePseudorangeFactorArm
       const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
       : Base({poseKey}, ecef_T_nav, robust, arm) {}
 
+  /**
+   * Construct a batch that estimates the antenna offset, for ECEF body poses.
+   * Use the same lever arm key at every epoch while the antenna stays mounted.
+   * See gnss::PoseMeasurementFactor for the motion this requires.
+   * @param poseKey Body pose in ECEF [m].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param robust Optional robust estimator.
+   */
+  DoubleDifferencePseudorangeFactorArm(
+      Key poseKey, Key leverArmKey,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey}, robust, leverArmKey) {}
+
+  /**
+   * Construct a batch that estimates the antenna offset, for body poses in a
+   * local navigation frame.
+   * @param poseKey Body pose in the navigation frame [m].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param ecef_T_nav Fixed navigation-to-ECEF transform [m].
+   * @param robust Optional robust estimator.
+   */
+  DoubleDifferencePseudorangeFactorArm(
+      Key poseKey, Key leverArmKey, const Pose3& ecef_T_nav,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey}, ecef_T_nav, robust, leverArmKey) {}
+
   typedef std::shared_ptr<DoubleDifferencePseudorangeFactorArm> shared_ptr;
   typedef DoubleDifferencePseudorangeFactorArm This;
 
@@ -699,7 +789,7 @@ class GTSAM_EXPORT DoubleDifferencePseudorangeFactorArm
 
 #ifdef GTSAM_ALLOW_DEPRECATED_SINCE_V43
   /// @deprecated Use arm().b.
-  const Point3& leverArm() const { return arm_.b; }
+  const Point3& leverArm() const { return arm().b; }
 #endif
 
  private:
@@ -812,6 +902,36 @@ class GTSAM_EXPORT DifferentialPseudorangeFactorArm
       const Pose3& ecef_T_nav,
       const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
       : Base({poseKey, receiverClockBiasKey}, ecef_T_nav, robust, arm) {}
+
+  /**
+   * Construct a batch that estimates the antenna offset, for ECEF body poses.
+   * Use the same lever arm key at every epoch while the antenna stays mounted.
+   * See gnss::PoseMeasurementFactor for the motion this requires.
+   * @param poseKey Body pose in ECEF [m].
+   * @param receiverClockBiasKey Receiver clock bias [s].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param robust Optional robust estimator.
+   */
+  DifferentialPseudorangeFactorArm(
+      Key poseKey, Key receiverClockBiasKey, Key leverArmKey,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey, receiverClockBiasKey}, robust, leverArmKey) {}
+
+  /**
+   * Construct a batch that estimates the antenna offset, for body poses in a
+   * local navigation frame.
+   * @param poseKey Body pose in the navigation frame [m].
+   * @param receiverClockBiasKey Receiver clock bias [s].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param ecef_T_nav Fixed navigation-to-ECEF transform [m].
+   * @param robust Optional robust estimator.
+   */
+  DifferentialPseudorangeFactorArm(
+      Key poseKey, Key receiverClockBiasKey, Key leverArmKey,
+      const Pose3& ecef_T_nav,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey, receiverClockBiasKey}, ecef_T_nav, robust, leverArmKey) {
+  }
 
 #ifdef GTSAM_ALLOW_DEPRECATED_SINCE_V43
   /// @deprecated Use the batched constructor and add().
@@ -950,6 +1070,36 @@ class GTSAM_EXPORT ReceiverDifferencePseudorangeFactorArm
       const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
       : Base({poseKey, receiverClockBiasKey}, ecef_T_nav, robust, arm) {}
 
+  /**
+   * Construct a batch that estimates the antenna offset, for ECEF body poses.
+   * Use the same lever arm key at every epoch while the antenna stays mounted.
+   * See gnss::PoseMeasurementFactor for the motion this requires.
+   * @param poseKey Body pose in ECEF [m].
+   * @param receiverClockBiasKey Receiver clock bias [s].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param robust Optional robust estimator.
+   */
+  ReceiverDifferencePseudorangeFactorArm(
+      Key poseKey, Key receiverClockBiasKey, Key leverArmKey,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey, receiverClockBiasKey}, robust, leverArmKey) {}
+
+  /**
+   * Construct a batch that estimates the antenna offset, for body poses in a
+   * local navigation frame.
+   * @param poseKey Body pose in the navigation frame [m].
+   * @param receiverClockBiasKey Receiver clock bias [s].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param ecef_T_nav Fixed navigation-to-ECEF transform [m].
+   * @param robust Optional robust estimator.
+   */
+  ReceiverDifferencePseudorangeFactorArm(
+      Key poseKey, Key receiverClockBiasKey, Key leverArmKey,
+      const Pose3& ecef_T_nav,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey, receiverClockBiasKey}, ecef_T_nav, robust, leverArmKey) {
+  }
+
   NonlinearFactor::shared_ptr clone() const override {
     return cloneBatch(*this);
   }
@@ -1069,6 +1219,32 @@ class GTSAM_EXPORT SatelliteDifferencePseudorangeFactorArm
       const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
       : Base({poseKey}, ecef_T_nav, robust, arm) {}
 
+  /**
+   * Construct a batch that estimates the antenna offset, for ECEF body poses.
+   * Use the same lever arm key at every epoch while the antenna stays mounted.
+   * See gnss::PoseMeasurementFactor for the motion this requires.
+   * @param poseKey Body pose in ECEF [m].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param robust Optional robust estimator.
+   */
+  SatelliteDifferencePseudorangeFactorArm(
+      Key poseKey, Key leverArmKey,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey}, robust, leverArmKey) {}
+
+  /**
+   * Construct a batch that estimates the antenna offset, for body poses in a
+   * local navigation frame.
+   * @param poseKey Body pose in the navigation frame [m].
+   * @param leverArmKey Antenna offset in the body frame, a Point3 [m].
+   * @param ecef_T_nav Fixed navigation-to-ECEF transform [m].
+   * @param robust Optional robust estimator.
+   */
+  SatelliteDifferencePseudorangeFactorArm(
+      Key poseKey, Key leverArmKey, const Pose3& ecef_T_nav,
+      const noiseModel::mEstimator::Base::shared_ptr& robust = nullptr)
+      : Base({poseKey}, ecef_T_nav, robust, leverArmKey) {}
+
   /// During construction, append a code observation and its correction key.
   /// @throws std::logic_error on any clone, including a reweighted clone.
   void add(Key differentialCorrectionKey, const gnss::Pseudorange& model,
@@ -1098,15 +1274,15 @@ struct traits<SatelliteDifferencePseudorangeFactorArm>
 
 #if GTSAM_ENABLE_BOOST_SERIALIZATION
 BOOST_CLASS_VERSION(gtsam::UndifferencedPseudorangeFactor, 5)
-BOOST_CLASS_VERSION(gtsam::UndifferencedPseudorangeFactorArm, 6)
+BOOST_CLASS_VERSION(gtsam::UndifferencedPseudorangeFactorArm, 7)
 BOOST_CLASS_VERSION(gtsam::DoubleDifferencePseudorangeFactor, 8)
-BOOST_CLASS_VERSION(gtsam::DoubleDifferencePseudorangeFactorArm, 8)
+BOOST_CLASS_VERSION(gtsam::DoubleDifferencePseudorangeFactorArm, 9)
 BOOST_CLASS_VERSION(gtsam::DifferentialPseudorangeFactor, 7)
-BOOST_CLASS_VERSION(gtsam::DifferentialPseudorangeFactorArm, 8)
+BOOST_CLASS_VERSION(gtsam::DifferentialPseudorangeFactorArm, 9)
 BOOST_CLASS_VERSION(gtsam::SatelliteDifferencePseudorangeFactor, 5)
-BOOST_CLASS_VERSION(gtsam::SatelliteDifferencePseudorangeFactorArm, 5)
+BOOST_CLASS_VERSION(gtsam::SatelliteDifferencePseudorangeFactorArm, 6)
 BOOST_CLASS_VERSION(gtsam::PseudorangeFactor, 3)
-BOOST_CLASS_VERSION(gtsam::PseudorangeFactorArm, 3)
+BOOST_CLASS_VERSION(gtsam::PseudorangeFactorArm, 4)
 BOOST_CLASS_VERSION(gtsam::ReceiverDifferencePseudorangeFactor, 3)
-BOOST_CLASS_VERSION(gtsam::ReceiverDifferencePseudorangeFactorArm, 3)
+BOOST_CLASS_VERSION(gtsam::ReceiverDifferencePseudorangeFactorArm, 4)
 #endif
