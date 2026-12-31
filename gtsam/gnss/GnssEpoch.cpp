@@ -386,24 +386,9 @@ SharedClockRobust::Fit SharedClockRobust::fit(const Vector& rhs) const {
   Vector observed = Vector::Zero(v.size());
   observed.tail(rhs.size()) = -rhs.cwiseProduct(v.tail(rhs.size()));
 
-  // A redescending loss can have a minimum near every outlier. Start at the
-  // satellite whose clock gives the lowest loss, and at the first one in a tie.
-  double start = 0.0, lowest = std::numeric_limits<double>::infinity();
-  for (Eigen::Index i = 0; i < v.size(); ++i) {
-    const double clock = observed(i) / v(i);
-    double cost = 0.0;
-    for (Eigen::Index j = 0; j < v.size() && cost < lowest; ++j) {
-      const double value = observed(j) - v(j) * clock;
-      cost += robust_->loss(robustArgument(*robust_, value));
-    }
-    if (cost < (1.0 - 1e-6) * lowest) {
-      lowest = cost;
-      start = clock;
-    }
-  }
-  Vector rows = observed - v * start;
+  const double tolerance = 1e-10 / v.maxCoeff();
 
-  // The start has a zero residual, where a weight written as phi(x) / x is
+  // A start has a zero residual, where a weight written as phi(x) / x is
   // undefined.
   const auto weights = [&](const Vector& residuals) -> Vector {
     return residuals.unaryExpr([&](double value) {
@@ -412,39 +397,61 @@ SharedClockRobust::Fit SharedClockRobust::fit(const Vector& rhs) const {
     });
   };
 
-  // Reweighted means usually converge within 10 to 20 steps.
-  const double tolerance = 1e-10 / v.maxCoeff();
-  double step = tolerance;
-  for (int i = 0; i < 30 && std::abs(step) >= tolerance; ++i) {
-    const Vector weighted = weights(rows).cwiseProduct(v);
-    const double information = weighted.dot(v);
-    step = information > 0.0 ? weighted.dot(rows) / information : 0.0;
-    rows -= v * step;
-  }
+  // Moves the clock from a start to the minimum of the loss next to it.
+  const auto descend = [&](double start) -> Vector {
+    Vector rows = observed - v * start;
 
-  // They stall when satellites pull almost equally hard in opposite directions,
-  // and can cycle when the weight grows with the residual. Then follow the pull
-  // until it turns around, at the latest beyond the last satellite, and bisect.
-  // Only a converged clock gives the linearization the slope of the loss.
-  if (std::abs(step) >= tolerance) {
-    const auto pull = [&](double change) {
-      const Vector moved = rows - v * change;
-      return weights(moved).cwiseProduct(moved).dot(v);
-    };
-    const double direction = pull(0.0) > 0.0 ? 1.0 : -1.0;
-    const auto pullsOn = [&](double distance) {
-      return direction * pull(direction * distance) > 0.0;
-    };
-    double low = 0.0, high = std::abs(step);
-    for (int i = 0; i < 100 && pullsOn(high); ++i) {
-      low = high;
-      high *= 2.0;
+    // Reweighted means usually converge within 10 to 20 steps.
+    double step = tolerance;
+    for (int i = 0; i < 30 && std::abs(step) >= tolerance; ++i) {
+      const Vector weighted = weights(rows).cwiseProduct(v);
+      const double information = weighted.dot(v);
+      step = information > 0.0 ? weighted.dot(rows) / information : 0.0;
+      rows -= v * step;
     }
-    for (int i = 0; i < 100 && high - low > tolerance; ++i) {
-      const double middle = 0.5 * (low + high);
-      (pullsOn(middle) ? low : high) = middle;
+
+    // They stall when satellites pull almost equally hard in opposite
+    // directions, and can cycle when the weight grows with the residual. Then
+    // follow the pull until it turns around, at the latest beyond the last
+    // satellite, and bisect. Only a converged clock gives the linearization the
+    // slope of the loss.
+    if (std::abs(step) >= tolerance) {
+      const auto pull = [&](double change) {
+        const Vector moved = rows - v * change;
+        return weights(moved).cwiseProduct(moved).dot(v);
+      };
+      const double direction = pull(0.0) > 0.0 ? 1.0 : -1.0;
+      const auto pullsOn = [&](double distance) {
+        return direction * pull(direction * distance) > 0.0;
+      };
+      double low = 0.0, high = std::abs(step);
+      for (int i = 0; i < 100 && pullsOn(high); ++i) {
+        low = high;
+        high *= 2.0;
+      }
+      for (int i = 0; i < 100 && high - low > tolerance; ++i) {
+        const double middle = 0.5 * (low + high);
+        (pullsOn(middle) ? low : high) = middle;
+      }
+      rows -= v * (direction * high);
     }
-    rows -= v * (direction * high);
+    return rows;
+  };
+
+  // A redescending loss can have a minimum near every outlier, and the start
+  // with the lowest loss does not always lead to the lowest minimum. Descend
+  // from every satellite, and keep the first of the lowest minima in a tie.
+  Vector rows;
+  double lowest = std::numeric_limits<double>::infinity();
+  for (Eigen::Index i = 0; i < v.size(); ++i) {
+    const Vector candidate = descend(observed(i) / v(i));
+    double cost = 0.0;
+    for (double value : candidate)
+      cost += robust_->loss(robustArgument(*robust_, value));
+    if (rows.size() == 0 || cost < (1.0 - 1e-6) * lowest) {
+      lowest = cost;
+      rows = candidate;
+    }
   }
   return {rows, weights(rows)};
 }
