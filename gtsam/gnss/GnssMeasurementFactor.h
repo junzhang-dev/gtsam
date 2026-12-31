@@ -305,8 +305,7 @@ class MeasurementFactor<Model, std::tuple<States...>,
    * @param states Receiver states, as in antennaState().
    * @param arm Current estimate of the antenna offset in the body frame [m].
    * @param H Optional derivatives with respect to the receiver states.
-   * @param Harm Optional derivative with respect to the offset. The caller
-   *     requests both derivatives or neither.
+   * @param Harm Optional derivative with respect to the offset.
    */
   virtual Vector3 antennaStateWithArm(const States&... /*states*/,
                                       const Point3& /*arm*/,
@@ -675,7 +674,8 @@ class MeasurementFactor<Model, std::tuple<States...>,
             size_t j = 0;
             std::apply(
                 [&](const auto&... block) {
-                  (writeBlock(matrix, i, columnOffsets[j++], gradient * block), ...);
+                  (writeBlock(matrix, i, columnOffsets[j++], gradient * block),
+                   ...);
                 },
                 receiver);
             auto coefficients = sharedDerivatives;
@@ -934,11 +934,7 @@ class PoseMeasurementFactor
 #endif
 
   Vector3 antennaState(const Pose3& pose, ReceiverJacobians* H) const override {
-    Matrix36* Dpose = H ? &std::get<0>(*H) : nullptr;
-    const Point3 point = arm_(pose, Dpose);
-    if (!this->ecef_T_nav_) return point;
-    if (Dpose) *Dpose = this->ecef_T_nav_->rotation().matrix() * (*Dpose);
-    return this->ecef_T_nav_->transformFrom(point);
+    return antennaStateWithArm(pose, arm_.b, H, nullptr);
   }
 
   Vector3 antennaStateWithArm(const Pose3& pose, const Point3& arm,

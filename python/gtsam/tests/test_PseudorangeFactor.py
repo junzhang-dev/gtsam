@@ -52,6 +52,8 @@ class TestPseudorangeFactor(GtsamTestCase):
         values.insertDouble(1, 1e-8)
         values.insertPoint3(2, offset)
         self.assertEqual(list(estimated.keys()), [0, 1, 2])
+        self.assertEqual(estimated.leverArmKey(), 2)
+        self.assertIsNone(fixed.leverArmKey())
         np.testing.assert_allclose(estimated.unwhitenedError(values),
                                    fixed.unwhitenedError(values), atol=1e-7)
 

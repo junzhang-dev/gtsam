@@ -260,35 +260,44 @@ TEST(GnssMeasurementFactor, EstimatedArmMatchesFixedArm) {
   EXPECT_LONGS_EQUAL(24, count);
 }
 
-// Compare all Jacobian blocks with finite differences away from the solution,
-// and check that linearize() fills the same columns as the generic path.
+// Compare the pose and lever arm Jacobians with finite differences away from
+// the solution, for body poses in a local frame and in ECEF. Also check that
+// linearize() weights the rows like the generic path.
 TEST(GnssMeasurementFactor, EstimatedArmJacobians) {
-  const Values values = makeValues(kNavPose, Point3(0.3, 0.2, 1.1));
-  forEachFactor(kEcefTnav, kEcefTnav, [&](auto, auto factor, const auto& fill) {
-    fill(factor);
-    // The clock enters in seconds, so its derivative is the speed of light.
-    // Compare the arm and pose on their own scale instead of a common step.
-    std::vector<Matrix> H;
-    factor.unwhitenedError(values, H);
-    for (const Key key : {X(0), L(0)}) {
-      const size_t j =
-          std::find(factor.keys().begin(), factor.keys().end(), key) -
-          factor.keys().begin();
-      const double step = 1e-2;
-      Matrix numerical(H[j].rows(), H[j].cols());
-      for (Eigen::Index c = 0; c < H[j].cols(); ++c) {
-        VectorValues delta;
-        delta.insert(key, Vector::Unit(H[j].cols(), c) * step);
-        const Vector plus = factor.unwhitenedError(values.retract(delta));
-        const Vector minus = factor.unwhitenedError(values.retract(-1 * delta));
-        numerical.col(c) = (plus - minus) / (2 * step);
+  size_t count = 0;
+  const auto check = [&](const Pose3& pose) {
+    return [&, pose](auto, auto factor, const auto& fill) {
+      fill(factor);
+      const Values values = makeValues(pose, Point3(0.3, 0.2, 1.1));
+      // The clock enters in seconds, so its derivative is the speed of light.
+      // Compare the arm and pose on their own scale instead of a common step.
+      std::vector<Matrix> H;
+      factor.unwhitenedError(values, H);
+      for (const Key key : {X(0), L(0)}) {
+        const size_t j =
+            std::find(factor.keys().begin(), factor.keys().end(), key) -
+            factor.keys().begin();
+        const double step = 1e-2;
+        Matrix numerical(H[j].rows(), H[j].cols());
+        for (Eigen::Index c = 0; c < H[j].cols(); ++c) {
+          VectorValues delta;
+          delta.insert(key, Vector::Unit(H[j].cols(), c) * step);
+          const Vector plus = factor.unwhitenedError(values.retract(delta));
+          const Vector minus =
+              factor.unwhitenedError(values.retract(-1 * delta));
+          numerical.col(c) = (plus - minus) / (2 * step);
+        }
+        EXPECT(assert_equal(numerical, H[j], 1e-4));
       }
-      EXPECT(assert_equal(numerical, H[j], 1e-4));
-    }
-    EXPECT(assert_equal(
-        factor.NoiseModelFactor::linearize(values)->augmentedJacobian(),
-        factor.linearize(values)->augmentedJacobian(), 1e-9));
-  });
+      EXPECT(assert_equal(
+          factor.NoiseModelFactor::linearize(values)->augmentedJacobian(),
+          factor.linearize(values)->augmentedJacobian(), 1e-9));
+      ++count;
+    };
+  };
+  forEachFactor(kEcefTnav, kEcefTnav, check(kNavPose));
+  forEachFactor({}, kEcefTnav, check(kEcefTnav * kNavPose));
+  EXPECT_LONGS_EQUAL(24, count);
 }
 
 // The lever arm follows the shared keys and precedes the observation keys, so
@@ -336,6 +345,30 @@ TEST(GnssMeasurementFactor, EstimatedArmEmptyBatch) {
   const auto linear = factor.linearize(values);
   EXPECT((KeyVector{X(0), L(0)} == linear->keys()));
   EXPECT_LONGS_EQUAL(6, linear->getDim(linear->find(X(0))));
+  EXPECT_LONGS_EQUAL(3, linear->getDim(linear->find(L(0))));
+}
+
+// A double difference with only its reference satellite has no residuals yet.
+// Its empty Jacobian blocks must still have the width of each variable.
+TEST(GnssMeasurementFactor, EstimatedArmReferenceOnly) {
+  const Values values = makeValues(kNavPose, kArm);
+  const Point3 satellite = satellites(kEcefTnav).front();
+  DoubleDifferenceCarrierPhaseFactorArm factor(X(0), L(0), kEcefTnav);
+  factor.add(A(0),
+             gnss::DifferencedCarrierPhase(gnss_test::kLambdaL1, kBase,
+                                           satellite, satellite),
+             1.0);
+  EXPECT((KeyVector{X(0), L(0), A(0)} == factor.keys()));
+
+  std::vector<Matrix> H;
+  EXPECT_LONGS_EQUAL(0, factor.unwhitenedError(values, H).size());
+  CHECK(H.size() == 3);
+  EXPECT(assert_equal(Matrix(Matrix::Zero(0, 6)), H[0]));
+  EXPECT(assert_equal(Matrix(Matrix::Zero(0, 3)), H[1]));
+  EXPECT(assert_equal(Matrix(Matrix::Zero(0, 1)), H[2]));
+
+  const auto linear = factor.linearize(values);
+  EXPECT((factor.keys() == linear->keys()));
   EXPECT_LONGS_EQUAL(3, linear->getDim(linear->find(L(0))));
 }
 
