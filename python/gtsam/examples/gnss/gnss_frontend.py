@@ -254,7 +254,8 @@ def undiff_observations(frame, data):
                 continue
             m_phase = fr.y[i, f] + geom
             m_code = fr.y[i, nf + f] + geom
-            iono_sig = min(fr.iono_sig[i] if np.isfinite(fr.iono_sig[i])
+            # Never trust the correction to better than 1 cm.
+            iono_sig = max(fr.iono_sig[i] if np.isfinite(fr.iono_sig[i])
                            else 0.05, 0.01)
             yield SimpleNamespace(
                 sat=s, sys=sys, f=f, lam=lam, s_el=s_el, iono_sig=iono_sig,
