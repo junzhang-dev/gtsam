@@ -958,8 +958,15 @@ class PoseMeasurementFactor
 
  public:
   /// Fixed antenna configuration shared by all observations in this factor.
-  /// The offset is zero and unused when leverArmKey() has a value.
-  const LeverArm& arm() const { return arm_; }
+  /// @throws std::logic_error if the factor estimates its lever arm. Read the
+  /// current estimate from Values at leverArmKey() instead.
+  const LeverArm& arm() const {
+    if (this->estimateArm_)
+      throw std::logic_error(
+          "This GNSS factor estimates its lever arm. Read it from Values at "
+          "leverArmKey().");
+    return arm_;
+  }
 
   /// Key of the estimated lever arm, or empty when arm() supplies it.
   std::optional<Key> leverArmKey() const {

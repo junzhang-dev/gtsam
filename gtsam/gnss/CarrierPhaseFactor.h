@@ -380,7 +380,7 @@ class GTSAM_EXPORT UndifferencedCarrierPhaseFactorArm
 
 #ifdef GTSAM_ALLOW_DEPRECATED_SINCE_V43
   /// @deprecated Use arm().b.
-  const Point3& leverArm() const { return arm_.b; }
+  const Point3& leverArm() const { return arm().b; }
   /// @deprecated Inspect epoch() instead.
   inline double tropoMapping() const {
     return this->epoch_.model(0).tropoMapping;
@@ -535,7 +535,7 @@ class GTSAM_EXPORT CarrierPhaseFactorArm
 
 #ifdef GTSAM_ALLOW_DEPRECATED_SINCE_V43
   /// @deprecated Use arm().b.
-  const Point3& leverArm() const { return arm_.b; }
+  const Point3& leverArm() const { return arm().b; }
 #endif
 
  private:
@@ -815,7 +815,7 @@ class GTSAM_EXPORT DoubleDifferenceCarrierPhaseFactorArm
 
 #ifdef GTSAM_ALLOW_DEPRECATED_SINCE_V43
   /// @deprecated Use arm().b.
-  const Point3& leverArm() const { return arm_.b; }
+  const Point3& leverArm() const { return arm().b; }
 #endif
 
  private:

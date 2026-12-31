@@ -496,7 +496,7 @@ This evaluates the batch once and preserves the hard constraints in the resultin
 
 Only the two pose bases store a [`LeverArm`](../GnssCommon.h). Its offset $b$ points from the body origin to the antenna phase center in body coordinates, in meters.
 All `FactorArm` classes inherit `arm()` from their pose base.
-`PoseMeasurementFactor` can estimate the offset instead. Its constructors accept a `Point3` key in place of the `LeverArm`, and `leverArmKey()` returns that key.
+`PoseMeasurementFactor` can estimate the offset instead. Its constructors accept a `Point3` key in place of the `LeverArm`, and `leverArmKey()` returns that key. `arm()` then throws, because the factor has no fixed offset.
 The lever arm key follows the receiver and shared scalar keys and precedes the observation keys, so the other variables keep their order.
 
 **Migrating custom factors.** Replace the former `MeasurementFactor<Model, Arm, ...>` base with the receiver base that matches the physical variables.

@@ -319,6 +319,9 @@ TEST(GnssMeasurementFactor, EstimatedArmKeys) {
               .leverArmKey()
               .has_value());
 
+  // A keyed factor has no fixed offset to return.
+  CHECK_EXCEPTION(factor.arm(), std::logic_error);
+
   // One key cannot stand for two different variables.
   CHECK_EXCEPTION(CarrierPhaseFactorArm(X(0), C(0), X(0)),
                   std::invalid_argument);
