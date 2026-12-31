@@ -119,6 +119,7 @@ gtsam::Matrix ecefFromEnu(const gtsam::Matrix& enu, const gtsam::Point3& origin,
                           const gtsam::Rot3& enu_R_ecef);
 
 virtual class IndependentRobust : gtsam::noiseModel::Robust {
+  gtsam::Vector weights(const gtsam::Vector& residual) const;
   void serializable() const;
 };
 
@@ -127,6 +128,7 @@ virtual class SharedReferenceGaussian : gtsam::noiseModel::Gaussian {
 };
 
 virtual class SharedClockRobust : gtsam::noiseModel::Robust {
+  gtsam::Vector weights(const gtsam::Vector& residual) const;
   void serializable() const;
 };
 

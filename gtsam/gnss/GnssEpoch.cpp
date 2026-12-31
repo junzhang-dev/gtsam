@@ -281,6 +281,17 @@ double IndependentRobust::loss(const Vector& residual) const {
   return cost;
 }
 
+Vector IndependentRobust::weights(const Vector& residual) const {
+  const Vector rhs = -noise_->whiten(residual);
+  return rhs.unaryExpr([&](double value) {
+    return robust_->weight(robustArgument(*robust_, value));
+  });
+}
+
+double IndependentRobust::weight(const Vector& residual) const {
+  return residual.size() == 0 ? 1.0 : weights(residual).minCoeff();
+}
+
 Vector IndependentRobust::whiten(const Vector& residual) const {
   Vector rhs = -residual;
   WhitenSystem(rhs);
@@ -468,6 +479,14 @@ double SharedClockRobust::loss(const Vector& residual) const {
     cost += robust_->loss(robustArgument(*robust_, value));
   }
   return cost;
+}
+
+Vector SharedClockRobust::weights(const Vector& residual) const {
+  return fit(-residual).weights;
+}
+
+double SharedClockRobust::weight(const Vector& residual) const {
+  return weights(residual).minCoeff();
 }
 
 Vector SharedClockRobust::whiten(const Vector& residual) const {

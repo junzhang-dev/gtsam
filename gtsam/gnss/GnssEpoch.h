@@ -148,6 +148,14 @@ class GTSAM_EXPORT IndependentRobust final : public noiseModel::Robust {
   bool equals(const noiseModel::Base& expected,
               double tol = 1e-9) const override;
   double loss(const Vector& residual) const override;
+
+  /// Robust weight of each row, given the unwhitened residual.
+  Vector weights(const Vector& residual) const;
+
+  /// Smallest of weights(), so 1 means that no observation is downweighted.
+  /// Returns 1 for an empty residual.
+  double weight(const Vector& residual) const override;
+
   Vector whiten(const Vector& residual) const override;
   void whitenInPlace(Vector& residual) const override;
   void WhitenSystem(Vector& b) const override;
@@ -205,6 +213,15 @@ class GTSAM_EXPORT SharedClockRobust final : public noiseModel::Robust {
   bool equals(const noiseModel::Base& expected,
               double tol = 1e-9) const override;
   double loss(const Vector& residual) const override;
+
+  /// Robust weight of each observation at the fitted clock, given the
+  /// unwhitened differences. The reference comes first, so the result has one
+  /// more entry than the residual.
+  Vector weights(const Vector& residual) const;
+
+  /// Smallest of weights(), so 1 means that no observation is downweighted.
+  double weight(const Vector& residual) const override;
+
   Vector whiten(const Vector& residual) const override;
   void whitenInPlace(Vector& residual) const override;
   void WhitenSystem(Vector& b) const override;

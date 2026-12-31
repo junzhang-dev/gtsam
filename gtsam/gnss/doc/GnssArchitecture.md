@@ -437,6 +437,8 @@ Huber has a single minimum. Cauchy and other redescending losses can have severa
 A loss that reaches zero weight, such as Tukey, removes a satellite completely. A correction or ambiguity that only this satellite observes then needs a prior or another factor.
 With a fixed reference ($\sigma_j=0$), each whitened row already corresponds to one target and gets its own weight.
 
+To find downweighted satellites, call `weights(factor.unwhitenedError(values))` on the noise model of a batch with per-satellite weights (`IndependentRobust` or `SharedClockRobust`). It returns one weight per observation, starting with the reference for `SharedClockRobust`. `factor.weight(values)` returns the smallest of them.
+
 Keep the clock explicit with `ReceiverDifference*` or `Differential*` to share it between code and phase or to link it across epochs.
 
 ### 4.3. Construction, cloning and noise models
