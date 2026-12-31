@@ -242,6 +242,23 @@ TEST( GaussianBayesNet, MatrixStress )
 }
 
 /* ************************************************************************* */
+// Back-substitution solves R*x = y, with R whitened by the noise models.
+TEST(GaussianBayesNet, BackSubstituteNoisy) {
+  // (x1 + x2) / 2 = 2 and x2 / 3 = 5, so x2 = 15 and x1 = 4 - 15 = -11
+  const VectorValues y{{_x_, Vector1(2)}, {_y_, Vector1(5)}},
+      expected{{_x_, Vector1(-11)}, {_y_, Vector1(15)}};
+
+  const VectorValues actual = noisyBayesNet.backSubstitute(y);
+  EXPECT(assert_equal(expected, actual));
+
+  // Compare with the dense solution.
+  const auto ordering = noisyBayesNet.ordering();
+  const Matrix R = noisyBayesNet.matrix(ordering).first;
+  const Vector expectedVector = R.inverse() * y.vector(ordering);
+  EXPECT(assert_equal(expectedVector, actual.vector(ordering)));
+}
+
+/* ************************************************************************* */
 TEST( GaussianBayesNet, backSubstituteTranspose )
 {
   // x=R'*y, expected=inv(R')*x

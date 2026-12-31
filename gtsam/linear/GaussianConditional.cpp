@@ -253,13 +253,13 @@ namespace gtsam {
     Vector xS = parents.vector(KeyVector(beginParents(), endParents()));
 
     // Use the supplied frontal right-hand side instead of d().
-    const Vector rhsR = rhs.vector(KeyVector(beginFrontals(), endFrontals()));
+    // It is whitened, so scale by sigmas: R * x = sigmas * rhs - S * xS
+    Vector rhsR = rhs.vector(KeyVector(beginFrontals(), endFrontals()));
+    if (model_) rhsR.array() *= model_->sigmasRef().array();
+
     Vector solution;
     internal::solveUpperConditional(R(), S(), rhsR, xS, &solution);
     if (solution.hasNaN()) throw IndeterminateSystemException(keys().front());
-
-    // Scale by sigmas
-    if (model_) solution.array() *= model_->sigmasRef().array();
 
     // Insert solution into a VectorValues
     VectorValues result;
