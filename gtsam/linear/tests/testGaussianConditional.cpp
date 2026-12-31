@@ -21,10 +21,12 @@
 #include <gtsam/base/TestableAssertions.h>
 #include <gtsam/base/VerticalBlockMatrix.h>
 #include <gtsam/hybrid/HybridValues.h>
+#include <gtsam/inference/Ordering.h>
 #include <gtsam/inference/Symbol.h>
 #include <gtsam/linear/GaussianBayesNet.h>
 #include <gtsam/linear/GaussianConditional.h>
 #include <gtsam/linear/GaussianDensity.h>
+#include <gtsam/linear/GaussianFactorGraph.h>
 #include <gtsam/linear/JacobianFactor.h>
 #include <gtsam/linear/Sampler.h>
 
@@ -505,6 +507,31 @@ TEST(GaussianConditional, Error) {
   EXPECT_DOUBLES_EQUAL(-0.9189385332046727, logProbability, 1e-9);
   EXPECT_DOUBLES_EQUAL(0.3989422804014327, exp(logProbability), 1e-9);
   EXPECT_DOUBLES_EQUAL(stdGaussian(values), exp(logProbability), 1e-9);
+}
+
+/* ************************************************************************* */
+// QR can leave negative entries on the diagonal of R, which must not change
+// the determinant or the density.
+TEST(GaussianConditional, LogDeterminantQR) {
+  // Stacking 3x = 0 and 4x = 0 gives R = -5, and Cholesky gives R = 5.
+  GaussianFactorGraph graph;
+  graph.add(X(0), Matrix1(3), Vector1(0), noiseModel::Unit::Create(1));
+  graph.add(X(0), Matrix1(4), Vector1(0), noiseModel::Unit::Create(1));
+  const GaussianBayesNet bayesNet =
+      *graph.eliminateSequential(Ordering{X(0)}, EliminateQR);
+  const GaussianConditional& conditional = *bayesNet.front();
+
+  EXPECT_DOUBLES_EQUAL(-5.0, conditional.R()(0, 0), 1e-9);
+  EXPECT_DOUBLES_EQUAL(log(5.0), conditional.logDeterminant(), 1e-9);
+  EXPECT_DOUBLES_EQUAL(5.0, bayesNet.determinant(), 1e-9);
+
+  // The density of N(0, 1/25) at its mean is 5 / sqrt(2 pi).
+  const VectorValues mean{{X(0), Vector1(0)}};
+  EXPECT_DOUBLES_EQUAL(5.0 / sqrt(2 * M_PI), bayesNet.evaluate(mean), 1e-9);
+
+  // Same without a noise model.
+  const GaussianConditional noModel(X(0), Vector1(0), Matrix1(-5));
+  EXPECT_DOUBLES_EQUAL(log(5.0), noModel.logDeterminant(), 1e-9);
 }
 
 /* ************************************************************************* */
