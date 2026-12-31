@@ -54,22 +54,19 @@ DiscreteValues HybridBayesTree::discreteMaxProduct(
 
 /* ************************************************************************* */
 DiscreteValues HybridBayesTree::mpe() const {
+  // Collect the discrete conditionals of all cliques.
   DiscreteFactorGraph discrete_fg;
-  DiscreteValues mpe;
-
-  auto root = roots_.at(0);
-  // Access the clique and get the underlying hybrid conditional
-  HybridConditional::shared_ptr root_conditional = root->conditional();
-
-  //  The root should be discrete only, we compute the MPE
-  if (root_conditional->isDiscrete()) {
-    discrete_fg.push_back(root_conditional->asDiscrete());
-    mpe = discreteMaxProduct(discrete_fg);
-  } else {
-    mpe = DiscreteValues();
+  for (const auto& [key, clique] : nodes_) {
+    const HybridConditional::shared_ptr& conditional = clique->conditional();
+    // A clique is listed under each of its frontal keys, so add it only once.
+    if (conditional->isDiscrete() && conditional->firstFrontalKey() == key) {
+      discrete_fg.push_back(conditional->asDiscrete());
+    }
   }
 
-  return mpe;
+  // Maximize a single table directly, and eliminate otherwise.
+  return discrete_fg.size() == 1 ? discreteMaxProduct(discrete_fg)
+                                 : discrete_fg.optimize();
 }
 
 /* ************************************************************************* */
