@@ -330,6 +330,36 @@ TEST(CameraSet, Stereo) {
 }
 
 /* ************************************************************************* */
+#include <gtsam/geometry/SphericalCamera.h>
+// Jacobians of the bearing error must use the same tangent basis as the error.
+TEST(CameraSet, SphericalReprojectionJacobians) {
+  using Cameras = CameraSet<SphericalCamera>;
+  const Pose3 pose;
+  const Point3 point(3.0, 3.1, 9.0);
+
+  // Unit3 picks its basis from the smallest component, so a measurement on the
+  // other side of |x| = |y| has a basis that is rotated by about 90 degrees.
+  const std::vector<Unit3> measured{Unit3(3.1, 3.0, 9.0)};
+
+  const std::function<Vector(const Pose3&, const Point3&)> error =
+      [&](const Pose3& pose, const Point3& point) {
+        return Cameras{SphericalCamera(pose)}.reprojectionError(point,
+                                                                measured);
+      };
+
+  Cameras::FBlocks Fs;
+  Matrix E;
+  const Vector actual =
+      Cameras{SphericalCamera(pose)}.reprojectionError(point, measured, Fs, E);
+  EXPECT(assert_equal(error(pose, point), actual));
+
+  const Matrix expectedF = numericalDerivative21(error, pose, point);
+  const Matrix expectedE = numericalDerivative22(error, pose, point);
+  EXPECT(assert_equal(expectedF, Matrix(Fs[0]), 1e-6));
+  EXPECT(assert_equal(expectedE, E, 1e-6));
+}
+
+/* ************************************************************************* */
 int main() {
   TestResult tr;
   return TestRegistry::runAllTests(tr);
