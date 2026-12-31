@@ -147,7 +147,28 @@ class CameraSet : public std::vector<CAMERA, Eigen::aligned_allocator<CAMERA>> {
   Vector reprojectionError(const POINT& point, const ZVector& measured,
                            FBlocks* Fs = nullptr,  //
                            Matrix* E = nullptr) const {
-    return ErrorVector(project2(point, Fs, E), measured);
+    const ZVector predicted = project2(point, Fs, E);
+    const Vector b = ErrorVector(predicted, measured);
+
+    // For manifold measurements such as Unit3, project2 differentiates in the
+    // tangent space at the prediction, but the error is in the one at the
+    // measurement.
+    if constexpr (internal::HasLocalJacobians<Z>::value &&
+                  !std::is_base_of_v<vector_space_tag,
+                                     typename traits<Z>::structure_category>) {
+      if (Fs || E) {
+        for (size_t i = 0; i < predicted.size(); i++) {
+          typename traits<Z>::ChartJacobian::Jacobian Hlocal;
+          traits<Z>::Local(measured[i], predicted[i], {}, Hlocal);
+          if (Fs) (*Fs)[i] = Hlocal * (*Fs)[i];
+          if (E) {
+            const Matrix Ei = E->middleRows<ZDim>(ZDim * i);
+            E->middleRows<ZDim>(ZDim * i) = Hlocal * Ei;
+          }
+        }
+      }
+    }
+    return b;
   }
 
   /** An overload o the reprojectionError function to accept
