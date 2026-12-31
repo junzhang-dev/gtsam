@@ -171,12 +171,13 @@ namespace gtsam {
 
   /* ************************************************************************* */
   double GaussianConditional::logDeterminant() const {
+    // QR elimination can leave negative diagonal entries in R.
     if (get_model()) {
       Vector diag = R().diagonal();
       get_model()->whitenInPlace(diag);
-      return diag.unaryExpr([](double x) { return log(x); }).sum();
+      return diag.array().abs().log().sum();
     } else {
-      return R().diagonal().unaryExpr([](double x) { return log(x); }).sum();
+      return R().diagonal().array().abs().log().sum();
     }
   }
 
