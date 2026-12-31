@@ -84,6 +84,33 @@ TEST_PIM_WITH_COMBINED_BACKEND(CombinedImuFactor, PreintegratedMeasurements) {
 }
 
 /* ************************************************************************* */
+namespace construct_from_base {
+// Rebuilds measurements from their preintegration backend and covariance.
+template <template <class> class PIM, class Backend>
+PIM<Backend> rebuild(const PIM<Backend>& pim) {
+  return PIM<Backend>(static_cast<const Backend&>(pim), pim.preintMeasCov());
+}
+
+// Constructing from an integrated base must keep the integrated motion.
+TEST_PIM_WITH_COMBINED_BACKEND(CombinedImuFactor, ConstructFromBase) {
+  const Vector3 measuredAcc(0.1, 0.2, 9.9), measuredOmega(0.1, -0.2, 0.3);
+  const double deltaT = 0.5;
+
+  PIM pim(combined::Params());
+  pim.integrateMeasurement(measuredAcc, measuredOmega, deltaT);
+  const PIM actual = rebuild(pim);
+  EXPECT_DOUBLES_EQUAL(deltaT, actual.deltaTij(), 1e-9);
+  EXPECT(assert_equal(pim, actual));
+
+  CombinedPIM combinedPim(combined::Params());
+  combinedPim.integrateMeasurement(measuredAcc, measuredOmega, deltaT);
+  const CombinedPIM actualCombined = rebuild(combinedPim);
+  EXPECT_DOUBLES_EQUAL(deltaT, actualCombined.deltaTij(), 1e-9);
+  EXPECT(assert_equal(combinedPim, actualCombined));
+}
+}  // namespace construct_from_base
+
+/* ************************************************************************* */
 // Checks equivalence between matching three-way and combined PIM backends.
 TEST_PIM_WITH_COMBINED_BACKEND(CombinedImuFactor, ErrorWithBiases) {
   Bias bias(Vector3(0.2, 0, 0), Vector3(0, 0, 0.3));     // Biases (acc, rot)
