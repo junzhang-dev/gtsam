@@ -173,8 +173,9 @@ Matrix VioEqF::defaultCovariance(size_t nLandmarks) {
 Matrix VioEqF::stateProcessNoise(size_t nLandmarks) const {
   const int d = static_cast<int>(stateDim(nLandmarks));
   Matrix Q = Matrix::Identity(d, d);
-  Q.block<3, 3>(0, 0) *= params_.biasOmegaProcessVariance;
-  Q.block<3, 3>(3, 3) *= params_.biasAccelProcessVariance;
+  // imuBias::ConstantBias stores the accelerometer bias first.
+  Q.block<3, 3>(0, 0) *= params_.biasAccelProcessVariance;
+  Q.block<3, 3>(3, 3) *= params_.biasOmegaProcessVariance;
   Q.block<3, 3>(6, 6) *= params_.attitudeProcessVariance;
   Q.block<3, 3>(9, 9) *= params_.positionProcessVariance;
   Q.block<3, 3>(12, 12) *= params_.velocityProcessVariance;

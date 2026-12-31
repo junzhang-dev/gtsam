@@ -219,6 +219,29 @@ TEST(VioEqF, InitAndPropagation) {
   EXPECT(filter.errorCovariance().array().isFinite().all());
 }
 
+// Verifies bias process variances follow the accelerometer-first order of
+// imuBias::ConstantBias.
+TEST(VioEqF, BiasProcessVarianceOrder) {
+  VioEqFParams params;
+  params.inputNoise.setZero();
+  params.biasAccelProcessVariance = 1e-4;
+  params.biasOmegaProcessVariance = 1e-8;
+
+  const Matrix initialCovariance = 1e-6 * Matrix::Identity(21, 21);
+  VioEqF filter(State(), initialCovariance, {}, params);
+  IMUInput imu;
+  imu.acc = Vector3(0.0, 0.0, GRAVITY_CONSTANT);
+  const double dt = 0.01;
+  PropagateSingle(filter, imu, dt);
+
+  // Each bias is a random walk, so its variance grows by variance * dt.
+  const Matrix growth = filter.errorCovariance() - initialCovariance;
+  const Matrix3 accelerometer = growth.block<3, 3>(0, 0);
+  const Matrix3 gyroscope = growth.block<3, 3>(3, 3);
+  EXPECT(assert_equal(Matrix3(1e-4 * dt * I_3x3), accelerometer, 1e-12));
+  EXPECT(assert_equal(Matrix3(1e-8 * dt * I_3x3), gyroscope, 1e-12));
+}
+
 // Verifies IMU-based initialization matches Eigen's setFromTwoVectors attitude
 // construction used by testing/gen_init_attitude.cpp.
 // Regression
