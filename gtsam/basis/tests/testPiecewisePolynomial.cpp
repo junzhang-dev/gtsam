@@ -41,6 +41,20 @@ TEST(PiecewisePolynomial, CdfDerivativeJacobian) {
   EXPECT(checkDerivativeJacobians(IrwinHallCDF6));
 }
 
+// Verifies a CDF is constant outside its support, so derivatives are zero.
+TEST(PiecewisePolynomial, DerivativesOutsideSupport) {
+  for (const double t : {-2.0, 5.0}) {
+    for (const size_t derivative : {0, 1, 2, 3}) {
+      Eigen::Matrix<double, 1, 1> jacobian;
+      const double actual =
+          IrwinHallCDF2.evaluateDerivative(derivative, t, jacobian);
+      const double expected = (derivative == 0 && t > 0) ? 1.0 : 0.0;
+      EXPECT_DOUBLES_EQUAL(expected, actual, kTolerance);
+      EXPECT_DOUBLES_EQUAL(0.0, jacobian(0, 0), kTolerance);
+    }
+  }
+}
+
 }  // namespace piecewise_polynomial
 /* ************************************************************************* */
 
