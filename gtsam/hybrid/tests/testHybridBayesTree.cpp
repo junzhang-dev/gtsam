@@ -458,6 +458,34 @@ TEST(HybridBayesTree, Optimize) {
 }
 
 /* ****************************************************************************/
+// The MPE depends on the discrete conditionals of all cliques, not only the
+// root.
+TEST(HybridBayesTree, OptimizeMultipleDiscreteCliques) {
+  // Discrete chain m0 - m1 - d2, where m0 also selects the mean of x0.
+  const DiscreteKey d2(D(2), 3);
+  const auto model = noiseModel::Unit::Create(1);
+  HybridGaussianFactorGraph graph;
+  graph.emplace_shared<HybridGaussianFactor>(
+      m0,
+      std::vector<GaussianFactor::shared_ptr>{
+          std::make_shared<JacobianFactor>(X(0), I_1x1, Vector1(-1), model),
+          std::make_shared<JacobianFactor>(X(0), I_1x1, Vector1(1), model)});
+  graph.emplace_shared<DecisionTreeFactor>(DiscreteKeys{m0, m1},
+                                           "0.45 0 0 0.55");
+  graph.emplace_shared<DecisionTreeFactor>(DiscreteKeys{m1, d2},
+                                           "0.9 0.05 0.05 0.34 0.33 0.33");
+
+  // The best assignment is all zeros: 0.45 * 0.9 = 0.405, against
+  // 0.55 * 0.34 = 0.187. Summing over d2 instead favors m0 = m1 = 1.
+  const HybridValues expected({{X(0), Vector1(-1)}},
+                              {{M(0), 0}, {M(1), 0}, {D(2), 0}});
+
+  const Ordering ordering{X(0), D(2), M(1), M(0)};
+  const auto bayesTree = graph.eliminateMultifrontal(ordering);
+  EXPECT(assert_equal(expected, bayesTree->optimize()));
+}
+
+/* ****************************************************************************/
 // Test for choosing a GaussianBayesTree from a HybridBayesTree.
 TEST(HybridBayesTree, Choose) {
   using namespace optimize_fixture;
