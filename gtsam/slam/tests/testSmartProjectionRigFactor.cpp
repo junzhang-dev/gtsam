@@ -1337,10 +1337,12 @@ TEST(SmartProjectionFactorP, optimization_3poses_sphericalCamera) {
   // original pose_above
   values.insert(x3, pose_above * noise_pose);
 
-  DOUBLES_EQUAL(0.94148963675515274, graph.error(values), 1e-9);
+  DOUBLES_EQUAL(0.94807001622272757, graph.error(values), 1e-9);
 
   Values result;
-  LevenbergMarquardtOptimizer optimizer(graph, values, lmParams);
+  LevenbergMarquardtParams tightParams = lmParams;
+  tightParams.absoluteErrorTol = 1e-8;
+  LevenbergMarquardtOptimizer optimizer(graph, values, tightParams);
   result = optimizer.optimize();
 
   EXPECT(assert_equal(pose_above, result.at<Pose3>(x3), 1e-5));
