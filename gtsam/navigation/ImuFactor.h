@@ -124,7 +124,6 @@ public:
   PreintegratedImuMeasurementsT(const PreintegrationType& base, const Matrix9& preintMeasCov)
      : PreintegrationType(base),
        preintMeasCov_(preintMeasCov) {
-    this->PreintegrationType::resetIntegration();
   }
  
   /// Virtual destructor

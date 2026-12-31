@@ -116,9 +116,7 @@ class GTSAM_EXPORT PreintegratedCombinedMeasurementsT : public PreintegrationTyp
   PreintegratedCombinedMeasurementsT(
       const PreintegrationType& base,
       const Eigen::Matrix<double, 15, 15>& preintMeasCov)
-      : PreintegrationType(base), preintMeasCov_(preintMeasCov) {
-    this->PreintegrationType::resetIntegration();
-  }
+      : PreintegrationType(base), preintMeasCov_(preintMeasCov) {}
 
   /// Virtual destructor
   ~PreintegratedCombinedMeasurementsT() override {}
