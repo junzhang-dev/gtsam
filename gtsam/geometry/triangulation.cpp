@@ -69,13 +69,10 @@ Vector4 triangulateHomogeneousDLT(
   for (size_t i = 0; i < m; i++) {
     size_t row = i * 2;
     const Matrix34& projection = projection_matrices.at(i);
-    const Point3& p =
-        measurements.at(i)
-            .point3();  // to get access to x,y,z of the bearing vector
 
-    // build system of equations
-    A.row(row) = p.x() * projection.row(2) - p.z() * projection.row(0);
-    A.row(row + 1) = p.y() * projection.row(2) - p.z() * projection.row(1);
+    // The projected point is parallel to the bearing, so it has no component in
+    // the tangent plane. Unlike the pinhole equations, this holds at any angle.
+    A.middleRows<2>(row) = measurements.at(i).basis().transpose() * projection;
   }
   const auto [rank, error, v] = DLT(A, rank_tol);
 
@@ -84,10 +81,13 @@ Vector4 triangulateHomogeneousDLT(
   return v;
 }
 
-Point3 triangulateLOST(const std::vector<Pose3>& poses,
-                       const Point3Vector& calibratedMeasurements,
-                       const SharedIsotropic& measurementNoise,
-                       double rank_tol) {
+// LOST, where the columns of noiseBases[i] span the directions in which
+// calibratedMeasurements[i] is noisy.
+static Point3 triangulateLOST(const std::vector<Pose3>& poses,
+                              const Point3Vector& calibratedMeasurements,
+                              const std::vector<Matrix32>& noiseBases,
+                              const SharedIsotropic& measurementNoise,
+                              double rank_tol) {
   size_t m = calibratedMeasurements.size();
   assert(m == poses.size());
 
@@ -131,9 +131,9 @@ Point3 triangulateLOST(const std::vector<Pose3>& poses,
     // Note: Setting q_i = 1.0 gives same results as DLT.
     const double q_i = num_i / (measurementNoise->sigma() * den_i);
 
-    const Matrix23 coefficientMat =
-        q_i * skewSymmetric(calibratedMeasurements[i]).topLeftCorner(2, 3) *
-        wTi.rotation().matrix().transpose();
+    const Matrix23 coefficientMat = q_i * noiseBases[i].transpose() *
+                                    skewSymmetric(calibratedMeasurements[i]) *
+                                    wTi.rotation().matrix().transpose();
 
     A.block<2, 3>(2 * i, 0) = coefficientMat;
     b.block<2, 1>(2 * i, 0) = coefficientMat * wTi.translation();
@@ -145,6 +145,33 @@ Point3 triangulateLOST(const std::vector<Pose3>& poses,
   if (A_Qr.rank() < 3) throw(TriangulationUnderconstrainedException());
 
   return A_Qr.solve(b);
+}
+
+Point3 triangulateLOST(const std::vector<Pose3>& poses,
+                       const Point3Vector& calibratedMeasurements,
+                       const SharedIsotropic& measurementNoise,
+                       double rank_tol) {
+  // Homogeneous image coordinates are noisy in x and y.
+  const Matrix32 imagePlane = I_3x3.leftCols<2>();
+  const std::vector<Matrix32> noiseBases(calibratedMeasurements.size(),
+                                         imagePlane);
+  return triangulateLOST(poses, calibratedMeasurements, noiseBases,
+                         measurementNoise, rank_tol);
+}
+
+Point3 triangulateLOST(const std::vector<Pose3>& poses,
+                       const std::vector<Unit3>& measurements,
+                       const SharedIsotropic& measurementNoise,
+                       double rank_tol) {
+  // Bearings are noisy in their tangent plane.
+  Point3Vector bearings;
+  std::vector<Matrix32> noiseBases;
+  for (const Unit3& measurement : measurements) {
+    bearings.push_back(measurement.point3());
+    noiseBases.push_back(measurement.basis());
+  }
+  return triangulateLOST(poses, bearings, noiseBases, measurementNoise,
+                         rank_tol);
 }
 
 Point3 triangulateDLT(

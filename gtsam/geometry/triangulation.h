@@ -116,6 +116,20 @@ GTSAM_EXPORT Point3 triangulateLOST(const std::vector<Pose3>& poses,
                                     double rank_tol = 1e-9);
 
 /**
+ * Overload of the previous function for Unit3 bearings at any angle from the
+ * optical axis.
+ * @param poses camera poses in world frame
+ * @param measurements bearing measurements in each camera frame
+ * @param measurementNoise isotropic noise model for the bearings, in radians
+ * @param rank_tol rank tolerance, default 1e-9
+ * @return triangulated point in world coordinates
+ */
+GTSAM_EXPORT Point3 triangulateLOST(const std::vector<Pose3>& poses,
+                                    const std::vector<Unit3>& measurements,
+                                    const SharedIsotropic& measurementNoise,
+                                    double rank_tol = 1e-9);
+
+/**
  * Create a factor graph with projection factors from poses and one calibration
  * @param poses Camera poses
  * @param sharedCal shared pointer to single calibration object (monocular only!)
@@ -400,14 +414,10 @@ inline Point3Vector calibrateMeasurements(
 
 /** Specialize for SphericalCamera to do nothing. */
 template <class CAMERA = SphericalCamera>
-inline Point3Vector calibrateMeasurements(
+inline SphericalCamera::MeasurementVector calibrateMeasurements(
     const CameraSet<SphericalCamera>& cameras,
     const SphericalCamera::MeasurementVector& measurements) {
-  Point3Vector calibratedMeasurements(measurements.size());
-  for (size_t ii = 0; ii < measurements.size(); ++ii) {
-    calibratedMeasurements[ii] << measurements[ii].point3();
-  }
-  return calibratedMeasurements;
+  return measurements;
 }
 
 /**

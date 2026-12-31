@@ -755,14 +755,14 @@ TEST(triangulation, twoPoses_sphericalCamera) {
   std::optional<Point3> actual3 =  //
       triangulatePoint3<SphericalCamera>(cameras, measurements, rank_tol,
                                          optimize);
-  EXPECT(assert_equal(Point3(5.9432, 0.654319, 1.48192), *actual3, 1e-3));
+  EXPECT(assert_equal(Point3(5.93283, 0.652591, 1.47928), *actual3, 1e-3));
 
   // 6. Now with optimization on
   optimize = true;
   std::optional<Point3> actual4 =  //
       triangulatePoint3<SphericalCamera>(cameras, measurements, rank_tol,
                                          optimize);
-  EXPECT(assert_equal(Point3(5.9432, 0.654334, 1.48192), *actual4, 1e-3));
+  EXPECT(assert_equal(Point3(5.93282, 0.652594, 1.47936), *actual4, 1e-3));
 }
 
 //******************************************************************************
@@ -822,6 +822,30 @@ TEST(triangulation, twoPoses_sphericalCamera_extremeFOV) {
     EXPECT(assert_equal(landmarkL, *actual1, 1e-7));
 #endif
   }
+}
+
+//******************************************************************************
+// Triangulation from bearings must also work 90 degrees off the optical axis.
+TEST(triangulation, twoPoses_sphericalCamera_sideways) {
+  // Two cameras looking along z, 1m apart, with a landmark 5m along y.
+  const std::vector<Pose3> poses{Pose3(Rot3(), Point3(-0.5, 0, 0)),
+                                 Pose3(Rot3(), Point3(0.5, 0, 0))};
+  const Point3 landmark(0, 5, 0);
+
+  CameraSet<SphericalCamera> cameras;
+  std::vector<Unit3> measurements;
+  for (const Pose3& pose : poses) {
+    cameras.emplace_back(pose);
+    measurements.push_back(cameras.back().project(landmark));
+  }
+
+  const auto projectionMatrices = projectionMatricesFromCameras(cameras);
+  EXPECT(assert_equal(landmark,
+                      triangulateDLT(projectionMatrices, measurements), 1e-7));
+
+  const auto noise = noiseModel::Isotropic::Sigma(2, 1e-3);
+  EXPECT(assert_equal(landmark, triangulateLOST(poses, measurements, noise),
+                      1e-7));
 }
 
 //******************************************************************************
