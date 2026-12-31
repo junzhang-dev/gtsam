@@ -164,6 +164,22 @@ TEST(Chebyshev1, Derivative) {
 }
 
 //******************************************************************************
+// On [a,b], derivatives are with respect to x, not the scaled z in [-1,1].
+TEST(Chebyshev, DerivativeOnInterval) {
+  const double a = 0, b = 20, x = 5;  // z = (x - 10) / 10 = -0.5, dz/dx = 0.1
+
+  // T(z) = [1, z, 2z^2 - 1], so dT/dx = [0, 1, 4z] * dz/dx
+  EXPECT(assert_equal(Vector3(0, 0.1, -0.2),
+                      Vector3(Chebyshev1Basis::DerivativeWeights(N, x, a, b)),
+                      1e-9));
+
+  // U(z) = [1, 2z, 4z^2 - 1], so dU/dx = [0, 2, 8z] * dz/dx
+  EXPECT(assert_equal(Vector3(0, 0.2, -0.4),
+                      Vector3(Chebyshev2Basis::DerivativeWeights(N, x, a, b)),
+                      1e-9));
+}
+
+//******************************************************************************
 Vector3 f(-6, 1, 0.5);
 
 double proxy1(double x, size_t N) {
@@ -211,7 +227,7 @@ TEST(Chebyshev2, Derivative) {
   x = 10;
   D = Chebyshev2Basis::DerivativeWeights(N, x, 0, 20);
   // regression
-  EXPECT_DOUBLES_EQUAL(12, (D * c)(0), 1e-9);
+  EXPECT_DOUBLES_EQUAL(1.2, (D * c)(0), 1e-9);
 }
 
 //******************************************************************************
