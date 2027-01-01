@@ -712,8 +712,9 @@ TEST(SharedClockRobust, ConvergedClock) {
         Vector2(0, 2), Vector2(1, 1), 2.0 * std::log(std::cosh(1.0)));
 }
 
-// The satellite whose clock gives the lowest loss can lie next to the wrong
-// minimum. The fit must still find the lowest one, as a scan of the clock does.
+// The fit must find the lowest loss. Each example has more than one minimum,
+// and starting only at the best satellite ends in the wrong one. The expected
+// value comes from trying every clock from 0 to 12 in steps of 0.001.
 TEST(SharedClockRobust, LowestMinimum) {
   using Robust = noiseModel::mEstimator::Base;
   const auto check = [&](const Robust::shared_ptr& loss,
