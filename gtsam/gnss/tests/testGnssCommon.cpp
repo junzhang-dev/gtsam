@@ -27,6 +27,7 @@
 #include <gtsam/inference/Symbol.h>
 #include <gtsam/nonlinear/NonlinearFactorGraph.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
@@ -709,6 +710,37 @@ TEST(SharedClockRobust, ConvergedClock) {
             [](double x) { return std::log(std::cosh(x)); }, Robust::Scalar,
             "LogCosh"),
         Vector2(0, 2), Vector2(1, 1), 2.0 * std::log(std::cosh(1.0)));
+}
+
+// The fit must find the lowest loss. Each example has more than one minimum,
+// and starting only at the best satellite ends in the wrong one. The expected
+// value comes from trying every clock from 0 to 12 in steps of 0.001.
+TEST(SharedClockRobust, LowestMinimum) {
+  using Robust = noiseModel::mEstimator::Base;
+  const auto check = [&](const Robust::shared_ptr& loss,
+                         const Vector& offsets) {
+    const Eigen::Index n = offsets.size();
+    double lowest = std::numeric_limits<double>::infinity();
+    for (int i = 0; i <= 12000; ++i) {
+      double cost = 0.0;
+      for (const double offset : offsets)
+        cost += loss->loss(offset - 0.001 * i);
+      lowest = std::min(lowest, cost);
+    }
+    const Vector sigmas = Vector::Ones(n);
+    const gnss::SharedClockRobust model(
+        loss, gnss::sharedReferenceNoise(1.0, sigmas.tail(n - 1), nullptr),
+        sigmas);
+    const Vector differences = offsets(0) - offsets.tail(n - 1).array();
+    EXPECT_DOUBLES_EQUAL(lowest, model.loss(differences), 1e-5);
+  };
+
+  check(noiseModel::mEstimator::Tukey::Create(4.685, Robust::Scalar),
+        Vector4(0, 4, 11, 7.5));
+  check(noiseModel::mEstimator::Cauchy::Create(1.0, Robust::Scalar),
+        Vector4(0, 0.5, 3.5, 3.5));
+  check(noiseModel::mEstimator::GemanMcClure::Create(1.0, Robust::Scalar),
+        Vector6(0, 3, 11, 7, 8, 1.5));
 }
 
 // Every observation needs a positive sigma and a matching Gaussian model.

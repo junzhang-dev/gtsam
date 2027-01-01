@@ -180,6 +180,7 @@ class GTSAM_EXPORT SharedClockRobust final : public noiseModel::Robust {
 
   Vector sigmas_;  // One per observation. A reference comes first.
 
+  Fit fitFrom(Eigen::Index satellite, const Vector& rhs) const;
   Fit fit(const Vector& rhs) const;
   Elimination elimination(const Vector& rhs) const;
   friend GTSAM_EXPORT bool whitenAugmented(const noiseModel::Base& noise,

@@ -380,27 +380,16 @@ SharedClockRobust::SharedClockRobust(
   }
 }
 
-SharedClockRobust::Fit SharedClockRobust::fit(const Vector& rhs) const {
+// Starts at the clock of one satellite and moves to a nearby minimum of the
+// loss.
+SharedClockRobust::Fit SharedClockRobust::fitFrom(Eigen::Index satellite,
+                                                  const Vector& rhs) const {
   const Vector v = sigmas_.cwiseInverse();
   // Recover observations relative to a zero reference.
   Vector observed = Vector::Zero(v.size());
   observed.tail(rhs.size()) = -rhs.cwiseProduct(v.tail(rhs.size()));
 
-  // A redescending loss can have a minimum near every outlier. Start at the
-  // satellite whose clock gives the lowest loss, and at the first one in a tie.
-  double start = 0.0, lowest = std::numeric_limits<double>::infinity();
-  for (Eigen::Index i = 0; i < v.size(); ++i) {
-    const double clock = observed(i) / v(i);
-    double cost = 0.0;
-    for (Eigen::Index j = 0; j < v.size() && cost < lowest; ++j) {
-      const double value = observed(j) - v(j) * clock;
-      cost += robust_->loss(robustArgument(*robust_, value));
-    }
-    if (cost < (1.0 - 1e-6) * lowest) {
-      lowest = cost;
-      start = clock;
-    }
-  }
+  const double start = observed(satellite) / v(satellite);
   Vector rows = observed - v * start;
 
   // The start has a zero residual, where a weight written as phi(x) / x is
@@ -447,6 +436,26 @@ SharedClockRobust::Fit SharedClockRobust::fit(const Vector& rhs) const {
     rows -= v * (direction * high);
   }
   return {rows, weights(rows)};
+}
+
+// With a loss such as Tukey or Cauchy, the total loss can have several low
+// points (minima). Starting only at the best satellite sometimes ends in the
+// wrong one. So try every satellite as the start, and keep the lowest result.
+SharedClockRobust::Fit SharedClockRobust::fit(const Vector& rhs) const {
+  Fit best;
+  double lowest = std::numeric_limits<double>::infinity();
+  for (Eigen::Index i = 0; i < sigmas_.size(); ++i) {
+    const Fit candidate = fitFrom(i, rhs);
+    double cost = 0.0;
+    for (double value : candidate.rows)
+      cost += robust_->loss(robustArgument(*robust_, value));
+    // The small margin keeps the first satellite when two results are equal.
+    if (i == 0 || cost < (1.0 - 1e-6) * lowest) {
+      lowest = cost;
+      best = candidate;
+    }
+  }
+  return best;
 }
 
 SharedClockRobust::Elimination SharedClockRobust::elimination(
