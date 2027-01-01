@@ -149,11 +149,12 @@ class GTSAM_EXPORT IndependentRobust final : public noiseModel::Robust {
               double tol = 1e-9) const override;
   double loss(const Vector& residual) const override;
 
-  /// Robust weight of each row, given the unwhitened residual.
+  /// One weight per satellite. 1 means full trust, 0 means ignored.
   Vector weights(const Vector& residual) const;
 
-  /// Smallest of weights(), so 1 means that no observation is downweighted.
-  /// Returns 1 for an empty residual.
+  /// The smallest of weights(), so 1 means that every satellite is fully
+  /// trusted. The inherited version mixes all satellites into one number that
+  /// none of them uses.
   double weight(const Vector& residual) const override;
 
   Vector whiten(const Vector& residual) const override;
@@ -214,12 +215,12 @@ class GTSAM_EXPORT SharedClockRobust final : public noiseModel::Robust {
               double tol = 1e-9) const override;
   double loss(const Vector& residual) const override;
 
-  /// Robust weight of each observation at the fitted clock, given the
-  /// unwhitened differences. The reference comes first, so the result has one
-  /// more entry than the residual.
+  /// One weight per satellite. 1 means full trust, 0 means ignored. The
+  /// reference satellite comes first, so there is one more weight than
+  /// residuals.
   Vector weights(const Vector& residual) const;
 
-  /// Smallest of weights(), so 1 means that no observation is downweighted.
+  /// The smallest of weights(), as in IndependentRobust.
   double weight(const Vector& residual) const override;
 
   Vector whiten(const Vector& residual) const override;

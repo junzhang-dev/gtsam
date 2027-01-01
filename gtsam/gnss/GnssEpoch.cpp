@@ -282,10 +282,8 @@ double IndependentRobust::loss(const Vector& residual) const {
 }
 
 Vector IndependentRobust::weights(const Vector& residual) const {
-  const Vector rhs = -noise_->whiten(residual);
-  return rhs.unaryExpr([&](double value) {
-    return robust_->weight(robustArgument(*robust_, value));
-  });
+  // rowWeights() returns square roots of the weights, so square them.
+  return rowWeights(-noise_->whiten(residual)).cwiseAbs2();
 }
 
 double IndependentRobust::weight(const Vector& residual) const {

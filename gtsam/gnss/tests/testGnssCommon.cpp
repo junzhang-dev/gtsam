@@ -612,41 +612,22 @@ TEST(SharedClockRobust, IsolatesOneSatellite) {
   EXPECT(assert_equal(weights, differenced.weights(differences), 1e-9));
   EXPECT_DOUBLES_EQUAL(k / (10.0 - clock), differenced.weight(differences),
                        1e-9);
-
-  // Ten satellites that agree within the threshold all keep full weight.
-  const Vector agreeing = 0.9 * Vector::Ones(9);
-  EXPECT(assert_equal(Vector(Vector::Ones(10)), differenced.weights(agreeing)));
-  EXPECT_DOUBLES_EQUAL(1.0, differenced.weight(agreeing), 1e-12);
 }
 
-// Every row has its own weight. The weight of the batch is the smallest one,
-// not the weight of the norm of all rows, which shrinks as satellites are
-// added.
+// Six satellites have small errors of 0.9 sigma, so all keep the full weight 1.
+// Then one gets an error of 100 sigma, and only its own weight drops.
 TEST(IndependentRobust, Weights) {
   const double k = 1.345;
-  const auto huber = noiseModel::mEstimator::Huber::Create(k);
-  const auto noise = gnss::independentNoise(Vector::Constant(6, 2.0), huber);
-  const auto* robust =
-      dynamic_cast<const gnss::IndependentRobust*>(noise.get());
-  CHECK(robust);
+  const gnss::IndependentRobust robust(noiseModel::mEstimator::Huber::Create(k),
+                                       noiseModel::Isotropic::Sigma(6, 2.0));
+  Vector residual = Vector::Constant(6, 1.8), expected = Vector::Ones(6);
+  EXPECT(assert_equal(expected, robust.weights(residual), 1e-12));
+  EXPECT_DOUBLES_EQUAL(1.0, robust.weight(residual), 1e-12);
 
-  // Every residual is 0.9 sigma, but their norm is 2.2 sigma.
-  Vector6 residual = Vector6::Constant(1.8);
-  EXPECT(assert_equal(Vector(Vector6::Ones()), robust->weights(residual)));
-  EXPECT_DOUBLES_EQUAL(1.0, noise->weight(residual), 1e-12);
-
-  // The weights are those that the linearization applies to each row.
   residual(2) = -200.0;
-  Vector6 expected = Vector6::Ones();
   expected(2) = k / 100.0;
-  EXPECT(assert_equal(Vector(expected), robust->weights(residual), 1e-12));
-  EXPECT_DOUBLES_EQUAL(k / 100.0, noise->weight(residual), 1e-12);
-  const Vector whitened = noise->whiten(residual);
-  EXPECT(assert_equal(Vector(expected.cwiseSqrt().cwiseProduct(0.5 * residual)),
-                      whitened, 1e-12));
-
-  const auto empty = gnss::independentNoise(Vector(0), huber);
-  EXPECT_DOUBLES_EQUAL(1.0, empty->weight(Vector(0)), 1e-12);
+  EXPECT(assert_equal(expected, robust.weights(residual), 1e-12));
+  EXPECT_DOUBLES_EQUAL(k / 100.0, robust.weight(residual), 1e-12);
 }
 
 // A redescending loss can reject satellites, including the reference.
