@@ -268,19 +268,17 @@ def undiff_observations(frame, data):
 # Doppler (range rate): single receiver, same open-sky RINEX as the PPP example
 # --------------------------------------------------------------------------- #
 def _broadcast_clock_drift(nav, time, sat):
-    """Satellite clock drift [s/s] at ``time``, relativistic term included.
-
-    Broadcast clock offsets jump by centimeters to decimeters from one ephemeris
-    to the next, so both offsets are taken from the same ephemeris.
-    """
+    """Satellite clock drift [s/s] at ``time``, from one broadcast ephemeris."""
     from cssrlib.ephemeris import eph2pos, findeph
     from cssrlib.gnss import timeadd
 
-    half_step = 0.5  # [s]
+    # Each new ephemeris (broadcast data set) gives a slightly different clock.
+    # Take both clock values from the same one, or the small step between two
+    # data sets looks like a drift of several cm/s.
     ephemeris = findeph(nav.eph, time, sat)
-    before, after = (eph2pos(timeadd(time, step), ephemeris)[-1]
-                     for step in (-half_step, half_step))
-    return float(after - before) / (2.0 * half_step)
+    before = eph2pos(timeadd(time, -0.5), ephemeris)[-1]
+    after = eph2pos(timeadd(time, 0.5), ephemeris)[-1]
+    return after - before  # The two times are 1 s apart.
 
 
 def load_doppler(observation_path, navigation_path=None, reference_ecef=None,
@@ -356,10 +354,8 @@ def doppler_observations(previous, current, data):
     """Yield ready-to-use Doppler observations for one pair of epochs.
 
     Only satellites seen at both epochs are returned, because the receiver
-    clock drift is modelled as the difference of the two clock-bias states. The
-    satellite clock drift comes from the broadcast ephemeris of the current epoch.
-    Differencing the satellite clocks of the pair instead would turn the clock jump
-    at an ephemeris changeover into a false drift::
+    clock drift is modelled as the difference of the two clock-bias states and
+    the satellite clock drift comes from the broadcast ephemeris::
 
         factor = DopplerFactor(vel, biasPrev, biasCurr, dt)
         for o in doppler_observations(previous, current, data):
@@ -374,12 +370,13 @@ def doppler_observations(previous, current, data):
     for s, o in current.sats.items():
         if s not in previous.sats:
             continue
+        sat_drift = o.sat_drift  # Not from two epochs, which can use different data.
         yield SimpleNamespace(
             sat=s, sys=o.sys, el=o.el, los=o.los, lam=o.lam, dt=dt,
-            sat_drift=o.sat_drift,
+            sat_drift=sat_drift,
             w=1.0 / max(np.sin(o.el), 0.1),
             meas_args=(o.doppler, o.lam, o.sat_pos, o.sat_vel, data.xyz_ref),
-            epoch_args=(dt, o.sat_drift))
+            epoch_args=(dt, sat_drift))
 
 
 def save_doppler_data(data, path):

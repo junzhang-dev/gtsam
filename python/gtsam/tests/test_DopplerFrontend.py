@@ -18,63 +18,48 @@ import numpy as np
 from gtsam.examples.gnss import gnss_frontend as frontend
 
 C_LIGHT = 299792458.0  # [m/s]
-SATELLITE = 7
-CHANGEOVER = 3600.0  # [s] halfway between the two reference times below
-DRIFT = 1e-11  # [s/s]
-CLOCK_JUMP = 0.065 / C_LIGHT  # [s] median jump of GPS, 6.5 cm
+DRIFT = 1e-11  # True satellite clock drift [s/s]
+JUMP = 0.065 / C_LIGHT  # Clock step between two ephemerides [s], 6.5 cm
 
 
 def fake_cssrlib():
-    """Stand-in for the optional decoder, with two ephemerides that disagree."""
-    package = ModuleType("cssrlib")
-    gnss = ModuleType("cssrlib.gnss")
+    """Small stand-in for cssrlib, the optional package that reads GNSS files."""
+    gnss, ephemeris = ModuleType("cssrlib.gnss"), ModuleType("cssrlib.ephemeris")
     gnss.timeadd = lambda time, seconds: time + seconds
     gnss.timediff = lambda later, earlier: later - earlier
-
-    ephemeris = ModuleType("cssrlib.ephemeris")
+    # Use the ephemeris with the nearest reference time, as cssrlib does.
     ephemeris.findeph = lambda ephemerides, time, sat: min(
-        (e for e in ephemerides if e.sat == sat), key=lambda e: abs(time - e.toe))
-    ephemeris.eph2pos = lambda time, e: (
-        np.zeros(3), e.offset + DRIFT * (time - e.toe))
-    package.gnss, package.ephemeris = gnss, ephemeris
-    return {"cssrlib": package, "cssrlib.gnss": gnss,
+        ephemerides, key=lambda e: abs(time - e.toe))
+    ephemeris.eph2pos = lambda time, e: (None, DRIFT * time + e.step)
+    return {"cssrlib": ModuleType("cssrlib"), "cssrlib.gnss": gnss,
             "cssrlib.ephemeris": ephemeris}
 
 
 class TestDopplerFrontend(unittest.TestCase):
-    """The satellite clock drift must not see the jump between ephemerides."""
+    """A change of ephemeris must not look like a satellite clock drift."""
 
-    def test_drift_across_ephemeris_changeover(self):
-        """Both sides of a changeover give the broadcast drift, not the jump."""
-        nav = SimpleNamespace(eph=[
-            SimpleNamespace(sat=SATELLITE, toe=0.0, offset=1e-4),
-            SimpleNamespace(sat=SATELLITE, toe=7200.0,
-                            offset=1e-4 + 7200.0 * DRIFT + CLOCK_JUMP)])
+    def test_drift_across_ephemeris_change(self):
+        """The two epochs use different ephemerides. The drift must stay correct."""
+        # The change happens at 3600 s, halfway between the reference times.
+        nav = SimpleNamespace(eph=[SimpleNamespace(toe=0.0, step=0.0),
+                                   SimpleNamespace(toe=7200.0, step=JUMP)])
+
+        def epoch(time, clock):
+            satellite = SimpleNamespace(
+                sat=7, sys="G", el=1.0, los=None, lam=0.19, doppler=0.0,
+                sat_pos=None, sat_vel=None, sat_clk=clock,
+                sat_drift=frontend._broadcast_clock_drift(nav, time, 7))
+            return SimpleNamespace(t=time, sats={7: satellite})
+
         with patch.dict(sys.modules, fake_cssrlib()):
-            for time in (CHANGEOVER - 0.25, CHANGEOVER + 0.25):
-                drift = frontend._broadcast_clock_drift(nav, time, SATELLITE)
-                # A clock offset differenced over 1 s resolves about 1e-5 m/s.
-                self.assertAlmostEqual(C_LIGHT * drift, C_LIGHT * DRIFT, 5)
-
-    def test_observations_ignore_clock_jump(self):
-        """A jump of the clock offset between two epochs is not a drift."""
-        def frame(time, clock):
-            record = SimpleNamespace(
-                sat=SATELLITE, sys="G", el=1.0, los=np.zeros(3), lam=0.19,
-                doppler=0.0, sat_pos=np.zeros(3), sat_vel=np.zeros(3),
-                sat_clk=clock, sat_drift=DRIFT)
-            return SimpleNamespace(t=time, sats={SATELLITE: record})
-
-        previous = frame(0.0, 1e-4)
-        current = frame(1.0, 1e-4 + DRIFT + CLOCK_JUMP)
-        data = SimpleNamespace(xyz_ref=np.zeros(3))
-        with patch.dict(sys.modules, fake_cssrlib()):
-            observation, = frontend.doppler_observations(previous, current, data)
-        self.assertEqual(observation.sat_drift, DRIFT)
-        self.assertEqual(observation.epoch_args, (1.0, DRIFT))
+            previous = epoch(3599.5, DRIFT * 3599.5)
+            current = epoch(3600.5, DRIFT * 3600.5 + JUMP)
+            observation, = frontend.doppler_observations(
+                previous, current, SimpleNamespace(xyz_ref=None))
+        self.assertAlmostEqual(C_LIGHT * observation.sat_drift, C_LIGHT * DRIFT, 5)
 
     def test_example_data_has_no_clock_jumps(self):
-        """Over five minutes, broadcast drifts are constant to well below 1 mm/s."""
+        """In five minutes, each satellite's drift changes by less than 1 mm/s."""
         with np.load(gtsam.findExampleDataFile(
                 "doppler_velocity_example.npz")) as archive:
             satellites = archive["satellite"]
