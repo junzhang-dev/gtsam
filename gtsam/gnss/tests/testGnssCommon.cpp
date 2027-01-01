@@ -609,6 +609,25 @@ TEST(SharedClockRobust, IsolatesOneSatellite) {
   EXPECT_DOUBLES_EQUAL(cost, differenced.loss(differences), 1e-9);
   EXPECT_DOUBLES_EQUAL(expected.squaredNorm(),
                        differenced.whiten(differences).squaredNorm(), 1e-9);
+  EXPECT(assert_equal(weights, differenced.weights(differences), 1e-9));
+  EXPECT_DOUBLES_EQUAL(k / (10.0 - clock), differenced.weight(differences),
+                       1e-9);
+}
+
+// Six satellites have small errors of 0.9 sigma, so all keep the full weight 1.
+// Then one gets an error of 100 sigma, and only its own weight drops.
+TEST(IndependentRobust, Weights) {
+  const double k = 1.345;
+  const gnss::IndependentRobust robust(noiseModel::mEstimator::Huber::Create(k),
+                                       noiseModel::Isotropic::Sigma(6, 2.0));
+  Vector residual = Vector::Constant(6, 1.8), expected = Vector::Ones(6);
+  EXPECT(assert_equal(expected, robust.weights(residual), 1e-12));
+  EXPECT_DOUBLES_EQUAL(1.0, robust.weight(residual), 1e-12);
+
+  residual(2) = -200.0;
+  expected(2) = k / 100.0;
+  EXPECT(assert_equal(expected, robust.weights(residual), 1e-12));
+  EXPECT_DOUBLES_EQUAL(k / 100.0, robust.weight(residual), 1e-12);
 }
 
 // A redescending loss can reject satellites, including the reference.
